@@ -65,3 +65,13 @@ ShipPic v0.3.0 pins a stable Chrome Extension ID using the public key in `extens
 
 
 Stable OAuth client ID: `205073918531-q89oesogvuid7v03gq7s5jumcs6cra0i.apps.googleusercontent.com`.
+
+
+## Current dashboard phase
+
+The dashboard currently supports:
+1. Subject and email body format entry or TXT/HTML upload, saved in the current browser.
+2. Excel/CSV upload and Waybill column selection. The first worksheet is read; client/email columns are previewed when detected, but no client grouping is performed.
+3. Sequential Waybill image retrieval from SHIP PIC3 through the companion extension, with up to two photos and per-Waybill results.
+
+Client-wise grouping, email generation, and email sending are intentionally deferred to a later phase. Email formats are stored locally in the browser for now. Excel data is parsed in the browser and is not uploaded to a server.
