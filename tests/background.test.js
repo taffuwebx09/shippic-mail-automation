@@ -282,7 +282,7 @@ test("builds a Gmail MIME draft with inline photos and CID references", () => {
   assert.match(decoded, /Subject: =\?UTF-8\?B\?/);
   assert.match(decoded, /multipart\/related/);
   assert.match(decoded, /multipart\/alternative/);
-  const mimeLines = decoded.split("\\n");
+  const mimeLines = decoded.split("\n");
   const htmlHeaderIndex = mimeLines.findIndex((line) => line.includes("Content-Type: text/html; charset=UTF-8"));
   assert.ok(htmlHeaderIndex >= 0, "HTML MIME part must exist");
   const transferHeaderIndex = mimeLines.findIndex((line, index) => index > htmlHeaderIndex && line.includes("Content-Transfer-Encoding: base64"));
