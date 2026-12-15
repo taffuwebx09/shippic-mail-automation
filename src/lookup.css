@@ -153,3 +153,28 @@
 .dashboard-app .email-preview-frame-wrap{background:#ffffff}
 .dashboard-app .email-preview-toolbar .secondary-button{white-space:nowrap}
 .dashboard-app .preview-fallback-note{display:block;color:#d4b77c}
+
+
+/* Stable fixed-width WPS table columns: keep every header and value in its own column */
+.dashboard-app .email-preview-frame-wrap{
+  overflow-x:auto;
+  overflow-y:hidden;
+  overscroll-behavior-x:contain;
+  -webkit-overflow-scrolling:touch;
+}
+.dashboard-app .email-preview-frame{
+  display:block;
+  width:1170px;
+  min-width:1170px;
+  max-width:none;
+  height:760px;
+  border:0;
+  background:#ffffff;
+}
+.dashboard-app .email-preview-section .email-preview-frame-wrap{
+  scrollbar-width:thin;
+  scrollbar-color:#7183a3 #172239;
+}
+@media(max-width:720px){
+  .dashboard-app .email-preview-frame{width:1170px;min-width:1170px}
+}

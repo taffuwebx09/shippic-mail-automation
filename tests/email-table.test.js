@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   SHIPMENT_COLUMNS,
+  SHIPMENT_COLUMN_WIDTHS,
+  SHIPMENT_TABLE_WIDTH_PX,
   SHIPMENT_TABLE_PLACEHOLDER,
   SHIPMENT_IMAGES_PLACEHOLDER,
   buildShipmentImagesHtml,
@@ -97,4 +99,17 @@ test("replaces both shipment table and shipment image placeholders in order", ()
 
 test("exposes the shipment images placeholder", () => {
   assert.equal(SHIPMENT_IMAGES_PLACEHOLDER, "{{SHIPMENT_IMAGES}}");
+});
+
+
+test("locks each WPS table column to its own explicit width", () => {
+  const mapping = Object.fromEntries(SHIPMENT_COLUMNS.map((column, index) => [column.key, index]));
+  const html = buildShipmentTableHtml([["12345678901234","CLIENT","100","Picked Up","A remark","INTACT","1.2","120gm","Security note","Surat DC"]], mapping);
+  assert.ok(html.includes('width="' + SHIPMENT_TABLE_WIDTH_PX + '"'));
+  assert.ok(html.includes("table-layout:fixed"));
+  assert.equal(Object.keys(SHIPMENT_COLUMN_WIDTHS).length, 10);
+  assert.equal(Object.values(SHIPMENT_COLUMN_WIDTHS).reduce((sum,width) => sum + width, 0), SHIPMENT_TABLE_WIDTH_PX);
+  assert.equal((html.match(/<col width="/g) || []).length, 10);
+  assert.match(html, /overflow-wrap:anywhere/);
+  assert.match(html, /white-space:nowrap;overflow-wrap:normal/);
 });

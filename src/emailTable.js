@@ -41,32 +41,59 @@ function cellValue(row, columnIndex) {
   return row[index] == null ? "" : String(row[index]).trim();
 }
 
+export const SHIPMENT_TABLE_WIDTH_PX = 1170;
+
+export const SHIPMENT_COLUMN_WIDTHS = {
+  waybill: 110,
+  client: 150,
+  amount: 55,
+  statusType: 78,
+  remarks: 205,
+  shipmentCondition: 110,
+  weightCapturedAtRpc: 120,
+  fmTime: 70,
+  securityRemark: 170,
+  lostLocation: 102
+};
+
 export function buildShipmentTableHtml(rows = [], mapping = {}) {
   const border = "1px solid #111111";
   const headerStyle = [
     "background-color:#c6d9f1","color:#111111","font-family:Arial,Helvetica,sans-serif",
-    "font-size:12px","font-weight:700","text-align:center","vertical-align:middle",
-    "padding:6px 8px","border:" + border,"white-space:normal","word-break:break-word"
+    "font-size:11px","font-weight:700","line-height:1.25","text-align:center","vertical-align:middle",
+    "padding:7px 6px","border:" + border,"white-space:normal","word-break:normal",
+    "overflow-wrap:anywhere"
   ].join(";");
   const cellStyle = [
     "background-color:#e7e7e7","color:#111111","font-family:Arial,Helvetica,sans-serif",
-    "font-size:12px","font-weight:400","text-align:center","vertical-align:middle",
-    "padding:5px 7px","border:" + border,"white-space:normal","word-break:break-word"
+    "font-size:11px","font-weight:400","line-height:1.3","text-align:center","vertical-align:middle",
+    "padding:6px 6px","border:" + border,"white-space:normal","word-break:normal",
+    "overflow-wrap:anywhere"
   ].join(";");
+
+  const columnGroup = SHIPMENT_COLUMNS.map((column) => {
+    const width = SHIPMENT_COLUMN_WIDTHS[column.key];
+    return '<col width="' + width + '" style="width:' + width + 'px;">';
+  }).join("");
 
   const headerCells = SHIPMENT_COLUMNS
     .map((column) => '<th scope="col" style="' + headerStyle + '">' + escapeHtml(column.label) + "</th>")
     .join("");
   const bodyRows = rows.map((row) => {
-    const cells = SHIPMENT_COLUMNS.map((column) =>
-      '<td style="' + cellStyle + '">' + escapeHtml(cellValue(row, mapping[column.key])) + "</td>"
-    ).join("");
+    const cells = SHIPMENT_COLUMNS.map((column) => {
+      const value = cellValue(row, mapping[column.key]);
+      const keepTogether = column.key === "waybill" || column.key === "amount";
+      const style = keepTogether ? cellStyle + ";white-space:nowrap;overflow-wrap:normal" : cellStyle;
+      return '<td style="' + style + '">' + escapeHtml(value) + "</td>";
+    }).join("");
     return "<tr>" + cells + "</tr>";
   }).join("");
 
-  return '<table role="table" border="1" cellpadding="0" cellspacing="0" width="100%" ' +
-    'style="width:100%;border-collapse:collapse;border-spacing:0;table-layout:auto;' +
-    'border:1px solid #111111;margin:0;font-family:Arial,Helvetica,sans-serif;">' +
+  return '<table role="table" border="1" cellpadding="0" cellspacing="0" width="' + SHIPMENT_TABLE_WIDTH_PX + '" ' +
+    'style="width:' + SHIPMENT_TABLE_WIDTH_PX + 'px;min-width:' + SHIPMENT_TABLE_WIDTH_PX + 'px;' +
+    'max-width:' + SHIPMENT_TABLE_WIDTH_PX + 'px;border-collapse:collapse;border-spacing:0;' +
+    'table-layout:fixed;border:1px solid #111111;margin:0;font-family:Arial,Helvetica,sans-serif;">' +
+    "<colgroup>" + columnGroup + "</colgroup>" +
     "<thead><tr>" + headerCells + "</tr></thead>" +
     "<tbody>" + bodyRows + "</tbody></table>";
 }

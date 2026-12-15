@@ -93,3 +93,10 @@ Client-wise grouping, email generation, and email sending are intentionally defe
 - Use `{{SHIPMENT_TABLE}}` for the 10-column shipment table and `{{SHIPMENT_IMAGES}}` for fetched Waybill photos.
 - Found images appear below their Waybill number in the preview, with up to two photos per Waybill.
 - The current implementation is preview-only. Actual Gmail delivery with inline images will require a later sending phase using inline image attachments (CID) rather than relying on browser preview data URLs.
+
+
+## Fixed-width shipment table layout
+
+- The WPS-style table now uses explicit column widths totaling 1170px and `table-layout:fixed`, so long values wrap inside their own cells instead of forcing adjacent columns to shrink unpredictably.
+- Compact Waybill and Amount values stay on one line; longer descriptions wrap inside fixed Remarks, Security Remark, and Lost Location columns.
+- The dashboard preview uses a horizontally scrollable 1170px frame on narrower screens. In email clients, the same fixed-width HTML table is generated.
