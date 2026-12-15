@@ -3,6 +3,8 @@ import * as XLSX from "xlsx";
 import {
   SHIPMENT_COLUMNS,
   SHIPMENT_TABLE_PLACEHOLDER,
+  SHIPMENT_IMAGES_PLACEHOLDER,
+  buildShipmentImagesHtml,
   buildShipmentTableHtml,
   buildShipmentTablePlainText,
   detectShipmentColumnMapping,
@@ -103,11 +105,18 @@ export default function App() {
     () => workbook ? buildShipmentTablePlainText(workbook.rows, fieldMapping) : "",
     [workbook, fieldMapping]
   );
+  const shipmentImagesHtml = useMemo(
+    () => buildShipmentImagesHtml(imageResults),
+    [imageResults]
+  );
+  const foundImageCount = imageResults
+    .filter((result) => result.status === "Found")
+    .reduce((count, result) => count + (result.photos?.length || 0), 0);
   const emailPreviewDocument = useMemo(() => {
     const isHtml = /\.(html?|xhtml)$/i.test(bodyFileName) ||
       /<(?:html|body|p|div|br|table|span|strong|b|h[1-6])(?:\s|>|\/)/i.test(bodyTemplate);
-    return renderEmailBodyHtml(bodyTemplate, shipmentTableHtml, isHtml);
-  }, [bodyTemplate, bodyFileName, shipmentTableHtml]);
+    return renderEmailBodyHtml(bodyTemplate, shipmentTableHtml, isHtml, shipmentImagesHtml);
+  }, [bodyTemplate, bodyFileName, shipmentTableHtml, shipmentImagesHtml]);
   const missingTableColumns = SHIPMENT_COLUMNS.filter((column) =>
     !Number.isInteger(Number(fieldMapping[column.key])) || Number(fieldMapping[column.key]) < 0
   );
@@ -215,20 +224,37 @@ export default function App() {
     setTemplateNotice("Subject and body formats saved in this browser.");
   };
 
-  const insertShipmentTablePlaceholder = () => {
+  const insertPlaceholder = (placeholder, label) => {
     const textarea = bodyTextareaRef.current;
     const start = textarea?.selectionStart ?? bodyTemplate.length;
     const end = textarea?.selectionEnd ?? bodyTemplate.length;
-    const updated = bodyTemplate.slice(0, start) + SHIPMENT_TABLE_PLACEHOLDER + bodyTemplate.slice(end);
+    const updated = bodyTemplate.slice(0, start) + placeholder + bodyTemplate.slice(end);
     setBodyTemplate(updated);
     setConfigSaved(false);
-    setTemplateNotice("Shipment table placeholder inserted. Save formats to keep this change.");
+    setTemplateNotice(label + " placeholder inserted. Save formats to keep this change.");
     window.requestAnimationFrame(() => {
       if (!textarea) return;
-      const cursor = start + SHIPMENT_TABLE_PLACEHOLDER.length;
+      const cursor = start + placeholder.length;
       textarea.focus();
       textarea.setSelectionRange(cursor, cursor);
     });
+  };
+
+  const insertShipmentTablePlaceholder = () =>
+    insertPlaceholder(SHIPMENT_TABLE_PLACEHOLDER, "Shipment table");
+
+  const insertShipmentImagesPlaceholder = () =>
+    insertPlaceholder(SHIPMENT_IMAGES_PLACEHOLDER, "Shipment images");
+
+  const insertSampleMailLayout = () => {
+    setBodyTemplate(
+      "Hi CS Team,\n\n" +
+      "We would like to inform you that the below-mentioned shipments have been rejected by the client due to content mismatch/missing. Some shipments have the package intact, while some are in tampered condition.\n\n" +
+      "Kindly check with the client and advise us on the further action.\n\n" +
+      SHIPMENT_TABLE_PLACEHOLDER + "\n\nFYI,\n" + SHIPMENT_IMAGES_PLACEHOLDER
+    );
+    setConfigSaved(false);
+    setTemplateNotice("Sample CS email layout inserted. Edit the wording as needed, then save formats.");
   };
 
   const copyShipmentTable = async () => {
@@ -375,10 +401,12 @@ export default function App() {
             {bodyFileName && <div className="loaded-file"><FileText size={13}/>{bodyFileName}</div>}
             <div className="config-actions config-actions-wrap">
               <button className="secondary-button" onClick={() => bodyFileRef.current?.click()}><Upload size={14}/> Upload format</button>
-              <button className="secondary-button" onClick={insertShipmentTablePlaceholder} title="Insert the table where your cursor is placed"><Table size={14}/> Insert table placeholder</button>
+              <button className="secondary-button" onClick={insertSampleMailLayout}><FileText size={14}/> Sample CS layout</button>
+              <button className="secondary-button" onClick={insertShipmentTablePlaceholder} title="Insert table where cursor is placed"><Table size={14}/> Table placeholder</button>
+              <button className="secondary-button" onClick={insertShipmentImagesPlaceholder} title="Insert photos where cursor is placed"><ImageIcon size={14}/> Images placeholder</button>
               <input ref={bodyFileRef} className="hidden-file-input" type="file" accept=".txt,.html,.htm,text/plain,text/html" onChange={(event) => readTemplateFile(event, setBodyTemplate, setBodyFileName, "Email body format")}/>
             </div>
-            <div className="placeholder-hint">Use <code>{SHIPMENT_TABLE_PLACEHOLDER}</code> where the shipment table should appear in your email body.</div>
+            <div className="placeholder-hint">Use <code>{SHIPMENT_TABLE_PLACEHOLDER}</code> for the table and <code>{SHIPMENT_IMAGES_PLACEHOLDER}</code> for Waybill photos. Photos appear below their Waybill numbers.</div>
           </div>
         </div>
         <div className="config-footer">
@@ -456,13 +484,15 @@ export default function App() {
           <span className="draft-pill"><Table size={13}/> HTML TABLE PREVIEW</span>
         </div>
         <div className="email-preview-toolbar">
-          <div><b>{workbook.rows.length} Excel rows · {mappedTableColumns}/10 columns mapped</b><small>All 10 columns are preserved in the generated HTML table, including blank values.</small></div>
+          <div><b>{workbook.rows.length} Excel rows · {mappedTableColumns}/10 columns mapped · {foundImageCount} photos ready</b><small>Full mail layout: greeting → shipment table → FYI Waybill photos. Photos appear here after image processing.</small></div>
           <button className="secondary-button" onClick={copyShipmentTable}><Copy size={14}/> Copy table</button>
         </div>
         <div className="email-preview-frame-wrap">
           <iframe title="Rendered email body and shipment table preview" className="email-preview-frame" sandbox="" srcDoc={emailPreviewDocument}/>
         </div>
-        {!/\{\{\s*SHIPMENT_TABLE\s*\}\}/i.test(bodyTemplate) && <div className="preview-fallback-note">Table is currently appended after the body because the placeholder has not been inserted. Add <code>{SHIPMENT_TABLE_PLACEHOLDER}</code> to control its exact position.</div>}
+        {!/\{\{\s*SHIPMENT_TABLE\s*\}\}/i.test(bodyTemplate) && <div className="preview-fallback-note">Table is appended after the body because the table placeholder is not present. Add <code>{SHIPMENT_TABLE_PLACEHOLDER}</code> to set its position.</div>}
+        {!/\{\{\s*SHIPMENT_IMAGES\s*\}\}/i.test(bodyTemplate) && <div className="preview-fallback-note">Photos are appended after the body because the image placeholder is not present. Add <code>{SHIPMENT_IMAGES_PLACEHOLDER}</code> after “FYI,” to match your sample email.</div>}
+        {foundImageCount === 0 && <div className="preview-privacy-note"><ImageIcon size={14}/> Shipment photos will appear below FYI after image fetching is complete.</div>}
         <div className="preview-privacy-note"><ShieldCheck size={14}/> Preview is generated in your browser. No email is sent and the Excel workbook is not uploaded to the server.</div>
       </section>}
 

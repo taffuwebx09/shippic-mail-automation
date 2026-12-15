@@ -85,3 +85,11 @@ Client-wise grouping, email generation, and email sending are intentionally defe
 - Insert `{{SHIPMENT_TABLE}}` in the Email Body Format to place the generated table at that position. If the placeholder is absent, the preview appends the table after the body.
 - The preview is browser-local and sandboxed. The Copy table button uses rich HTML clipboard where supported.
 - This phase only previews the prepared email body. It does not send email, group clients, or change the Google Chat photo-fetch workflow.
+
+
+## Full CS email layout preview
+
+- A sample CS mail body can be inserted with greeting, explanatory paragraphs, shipment table, and an FYI section.
+- Use `{{SHIPMENT_TABLE}}` for the 10-column shipment table and `{{SHIPMENT_IMAGES}}` for fetched Waybill photos.
+- Found images appear below their Waybill number in the preview, with up to two photos per Waybill.
+- The current implementation is preview-only. Actual Gmail delivery with inline images will require a later sending phase using inline image attachments (CID) rather than relying on browser preview data URLs.

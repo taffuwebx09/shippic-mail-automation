@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import {
   SHIPMENT_COLUMNS,
   SHIPMENT_TABLE_PLACEHOLDER,
+  SHIPMENT_IMAGES_PLACEHOLDER,
+  buildShipmentImagesHtml,
   buildShipmentTableHtml,
   buildShipmentTablePlainText,
   detectShipmentColumnMapping,
@@ -58,4 +60,41 @@ test("exports tab-separated text that can be pasted into a spreadsheet", () => {
   const text = buildShipmentTablePlainText([["123456789012","Client A"]], mapping);
   assert.ok(text.startsWith("Waybill\tClient\tAmount"));
   assert.ok(text.includes("123456789012\tClient A\t"));
+});
+
+
+test("creates FYI image blocks under each Waybill and limits each to two images", () => {
+  const results = [{
+    waybill: "12345678901234",
+    status: "Found",
+    photos: [
+      "data:image/jpeg;base64,AAAA",
+      "data:image/png;base64,BBBB",
+      "data:image/jpeg;base64,CCCC"
+    ]
+  }];
+  const html = buildShipmentImagesHtml(results);
+  assert.ok(html.indexOf("12345678901234") < html.indexOf("<img"));
+  assert.equal((html.match(/<img /g) || []).length, 2);
+  assert.ok(html.includes("width:355px"));
+});
+
+test("ignores unsuccessful image lookups when building the FYI section", () => {
+  assert.equal(buildShipmentImagesHtml([{ waybill: "12345678901234", status: "Not found", photos: [] }]), "");
+});
+
+test("replaces both shipment table and shipment image placeholders in order", () => {
+  const body = "Hi CS Team,\n{{SHIPMENT_TABLE}}\nFYI,\n{{SHIPMENT_IMAGES}}\nRegards";
+  const table = "<table>rows</table>";
+  const images = "<p>12345678901234</p><img src='data:image/jpeg;base64,AAAA'>";
+  const rendered = renderEmailBodyHtml(body, table, false, images);
+  assert.ok(rendered.indexOf("<table>") < rendered.indexOf("FYI,"));
+  assert.ok(rendered.indexOf("FYI,") < rendered.indexOf("12345678901234"));
+  assert.ok(rendered.indexOf("12345678901234") < rendered.indexOf("<img"));
+  assert.ok(rendered.indexOf("<img") < rendered.indexOf("Regards"));
+  assert.equal(rendered.includes("{{SHIPMENT_IMAGES}}"), false);
+});
+
+test("exposes the shipment images placeholder", () => {
+  assert.equal(SHIPMENT_IMAGES_PLACEHOLDER, "{{SHIPMENT_IMAGES}}");
 });

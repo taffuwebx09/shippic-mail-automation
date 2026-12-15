@@ -1,4 +1,5 @@
 export const SHIPMENT_TABLE_PLACEHOLDER = "{{SHIPMENT_TABLE}}";
+export const SHIPMENT_IMAGES_PLACEHOLDER = "{{SHIPMENT_IMAGES}}";
 
 export const SHIPMENT_COLUMNS = [
   { key: "waybill", label: "Waybill", aliases: ["waybill","waybillno","waybillnumber","awb","awbno","awbnumber","wbn","wbnno","shipmentno","shipmentnumber"] },
@@ -78,17 +79,52 @@ export function buildShipmentTablePlainText(rows = [], mapping = {}) {
   return [headers, ...lines].join("\n");
 }
 
-export function renderEmailBodyHtml(bodyTemplate = "", tableHtml = "", isHtml = false) {
+export function buildShipmentImagesHtml(imageResults = []) {
+  const found = imageResults.filter((result) =>
+    result?.status === "Found" &&
+    Array.isArray(result.photos) &&
+    result.photos.some((photo) => typeof photo === "string" && /^data:image\/[a-z0-9.+-]+;base64,/i.test(photo))
+  );
+
+  if (!found.length) return "";
+
+  return found.map((result) => {
+    const waybill = escapeHtml(result.waybill || "");
+    const photos = result.photos
+      .filter((photo) => typeof photo === "string" && /^data:image\/[a-z0-9.+-]+;base64,/i.test(photo))
+      .slice(0, 2)
+      .map((photo, index) =>
+        '<img src="' + photo + '" alt="Shipment image ' + (index + 1) + ' for Waybill ' + waybill + '" ' +
+        'style="display:block;width:355px;max-width:100%;height:auto;margin:0 0 16px 0;border:0;outline:none;text-decoration:none;">'
+      ).join("");
+
+    return '<div style="margin:0 0 18px 0;">' +
+      '<p style="margin:0 0 8px 0;font-family:Arial,Helvetica,sans-serif;font-size:12px;color:#111111;">' +
+      waybill + "</p>" + photos + "</div>";
+  }).join("");
+}
+
+export function renderEmailBodyHtml(bodyTemplate = "", tableHtml = "", isHtml = false, imagesHtml = "") {
   const source = String(bodyTemplate ?? "");
-  const placeholderPattern = /\{\{\s*SHIPMENT_TABLE\s*\}\}/gi;
-  const hasPlaceholder = placeholderPattern.test(source);
-  placeholderPattern.lastIndex = 0;
+  const tablePattern = /\{\{\s*SHIPMENT_TABLE\s*\}\}/gi;
+  const imagePattern = /\{\{\s*SHIPMENT_IMAGES\s*\}\}/gi;
+  const hasTablePlaceholder = tablePattern.test(source);
+  const hasImagePlaceholder = imagePattern.test(source);
+  tablePattern.lastIndex = 0;
+  imagePattern.lastIndex = 0;
+
   let body = isHtml ? source : escapeHtml(source).replace(/\r\n|\r|\n/g, "<br>");
 
-  if (hasPlaceholder) {
-    body = body.replace(placeholderPattern, tableHtml);
+  if (hasTablePlaceholder) {
+    body = body.replace(tablePattern, tableHtml);
   } else if (tableHtml) {
     body += (body ? "<br><br>" : "") + tableHtml;
+  }
+
+  if (hasImagePlaceholder) {
+    body = body.replace(imagePattern, imagesHtml);
+  } else if (imagesHtml) {
+    body += (body ? "<br><br>" : "") + imagesHtml;
   }
 
   return '<!doctype html><html><head><meta charset="utf-8">' +

@@ -145,3 +145,11 @@
  .dashboard-app .email-preview-toolbar{align-items:flex-start;flex-direction:column}
  .dashboard-app .email-preview-toolbar .secondary-button{width:100%;justify-content:center}
 }
+
+
+/* Full sample mail preview with Waybill photos below FYI */
+.dashboard-app .config-actions-wrap{justify-content:flex-start;gap:8px;flex-wrap:wrap}
+.dashboard-app .email-preview-frame{height:760px}
+.dashboard-app .email-preview-frame-wrap{background:#ffffff}
+.dashboard-app .email-preview-toolbar .secondary-button{white-space:nowrap}
+.dashboard-app .preview-fallback-note{display:block;color:#d4b77c}
