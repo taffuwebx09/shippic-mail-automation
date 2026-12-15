@@ -100,3 +100,14 @@ Client-wise grouping, email generation, and email sending are intentionally defe
 - The WPS-style table now uses explicit column widths totaling 1170px and `table-layout:fixed`, so long values wrap inside their own cells instead of forcing adjacent columns to shrink unpredictably.
 - Compact Waybill and Amount values stay on one line; longer descriptions wrap inside fixed Remarks, Security Remark, and Lost Location columns.
 - The dashboard preview uses a horizontally scrollable 1170px frame on narrower screens. In email clients, the same fixed-width HTML table is generated.
+
+
+## Dashboard UI refresh
+
+The dashboard now uses a light, blue-accented workspace layout:
+- Email Configuration (Subject Format and Email Body Format) stays in the left panel.
+- Client Data Workbook stays in the right panel with row search and a 10-column data grid.
+- Shipment column mapping is available in a collapsible section.
+- WPS-style email preview is placed below the two main panels and supports Full Email, Table Only, and Images Only views.
+- Image-fetch status and counts are displayed in a bottom action dock. The existing sequential SHIP PIC3 lookup flow is still used.
+- Client-wise filtering and email sending are not activated in this phase; Generate Email is visibly disabled until those features are implemented.

@@ -13,7 +13,8 @@ import {
 import {
   Package, ShieldCheck, Puzzle, ExternalLink, Sparkles, Mail, FileText,
   Upload, FileSpreadsheet, Save, Play, Square, CheckCircle2, AlertCircle,
-  Search, Image as ImageIcon, RefreshCw, X, ChevronDown, Copy, Table
+  Search, Image as ImageIcon, RefreshCw, X, ChevronDown, Copy, Table,
+  Filter, RotateCcw, Eye, Users, Check, Send, PanelTop, Rows3
 } from "lucide-react";
 import "./lookup.css";
 
@@ -58,6 +59,8 @@ export default function App() {
   const [batchRunning, setBatchRunning] = useState(false);
   const [activeWaybill, setActiveWaybill] = useState("");
   const [completedCount, setCompletedCount] = useState(0);
+  const [workbookSearch, setWorkbookSearch] = useState("");
+  const [previewMode, setPreviewMode] = useState("full");
 
   const subjectFileRef = useRef(null);
   const bodyFileRef = useRef(null);
@@ -113,10 +116,28 @@ export default function App() {
     .filter((result) => result.status === "Found")
     .reduce((count, result) => count + (result.photos?.length || 0), 0);
   const emailPreviewDocument = useMemo(() => {
+    if (previewMode === "table") return renderEmailBodyHtml(SHIPMENT_TABLE_PLACEHOLDER, shipmentTableHtml, true);
+    if (previewMode === "images") return renderEmailBodyHtml(SHIPMENT_IMAGES_PLACEHOLDER, "", true, shipmentImagesHtml);
     const isHtml = /\.(html?|xhtml)$/i.test(bodyFileName) ||
       /<(?:html|body|p|div|br|table|span|strong|b|h[1-6])(?:\s|>|\/)/i.test(bodyTemplate);
     return renderEmailBodyHtml(bodyTemplate, shipmentTableHtml, isHtml, shipmentImagesHtml);
-  }, [bodyTemplate, bodyFileName, shipmentTableHtml, shipmentImagesHtml]);
+  }, [previewMode, bodyTemplate, bodyFileName, shipmentTableHtml, shipmentImagesHtml]);
+
+  const visibleWorkbookRows = useMemo(() => {
+    if (!workbook) return [];
+    const query = workbookSearch.trim().toLowerCase();
+    return workbook.rows.map((cells, index) => ({ cells, rowNumber: index + 2 }))
+      .filter(({ cells }) => !query || cells.some((cell) => String(cell ?? "").toLowerCase().includes(query)))
+      .slice(0, 100);
+  }, [workbook, workbookSearch]);
+
+  const clientCount = useMemo(() => {
+    if (!workbook || workbook.clientIndex < 0) return 0;
+    return new Set(workbook.rows.map((row) => String(row[workbook.clientIndex] ?? "").trim()).filter(Boolean)).size;
+  }, [workbook]);
+
+  const processingFinished = !batchRunning && imageResults.length > 0 && completedCount >= imageResults.length;
+  const progressPercent = imageResults.length ? Math.round((completedCount / imageResults.length) * 100) : 0;
   const missingTableColumns = SHIPMENT_COLUMNS.filter((column) =>
     !Number.isInteger(Number(fieldMapping[column.key])) || Number(fieldMapping[column.key]) < 0
   );
@@ -222,6 +243,17 @@ export default function App() {
     window.localStorage.setItem(BODY_KEY, bodyTemplate);
     setConfigSaved(true);
     setTemplateNotice("Subject and body formats saved in this browser.");
+  };
+
+  const resetMailFormats = () => {
+    setSubjectTemplate("");
+    setBodyTemplate("");
+    window.localStorage.removeItem(SUBJECT_KEY);
+    window.localStorage.removeItem(BODY_KEY);
+    setConfigSaved(false);
+    setSubjectFileName("");
+    setBodyFileName("");
+    setTemplateNotice("Mail formats reset in this browser.");
   };
 
   const insertPlaceholder = (placeholder, label) => {
@@ -367,172 +399,193 @@ export default function App() {
 
   const rowsWithImages = imageResults.filter((item) => item.status === "Found").length;
 
-  return <div className="app-shell lookup-app dashboard-app">
-    <header className="topbar">
-      <a className="brand" href="/"><span className="brand-mark"><Package size={20}/></span><span className="brand-copy"><b>ShipPic</b><small>MAIL AUTOMATION</small></span></a>
-      <div className="topbar-meta">
-        <span className="secure"><ShieldCheck size={15}/> Private browser workflow</span>
-        <span className={"extension-pill " + (connected ? "ready" : "")}><i/>{connected ? "EXTENSION CONNECTED · v" + extensionVersion : "EXTENSION NEEDED"}</span>
+  return <div className="app-shell lookup-app dashboard-app light-dashboard" id="dashboard">
+    <header className="ship-header">
+      <a className="ship-brand" href="#dashboard" aria-label="ShipPic Dashboard">
+        <span className="ship-brand-mark"><Mail size={23}/></span>
+        <span className="ship-brand-copy"><b>ShipPic</b><small>MAIL AUTOMATION</small></span>
+      </a>
+      <nav className="ship-nav" aria-label="Main navigation">
+        <a className="ship-nav-active" href="#dashboard"><PanelTop size={16}/> Dashboard</a>
+        <a href="#email-configuration"><FileText size={16}/> Templates</a>
+      </nav>
+      <div className="ship-header-status">
+        <span className={"connection-status " + (connected ? "connected" : "disconnected")}><i/>{connected ? "Google Chat Connected" : "Extension Not Connected"}</span>
+        <span className="extension-version">{connected ? "v" + extensionVersion : "Setup required"}</span>
       </div>
     </header>
 
-    <main>
-      <section className="hero dashboard-hero">
-        <div className="eyebrow"><i/> SHIPMENT EVIDENCE WORKSPACE</div>
-        <h1>Prepare the mail.<br/><span>Collect the photos.</span></h1>
-        <p>Set your email formats, upload the client data Excel file, and fetch matching shipment photos from SHIP PIC3. Email sending and client-wise grouping will be added in a later phase.</p>
-      </section>
-
-      <section className="dashboard-section">
-        <div className="section-heading">
-          <div><div className="step-label">STEP 01 · MAIL CONFIGURATION</div><h2>Subject &amp; body formats</h2></div>
-          <span className="draft-pill"><Mail size={13}/> FORMAT SETUP ONLY</span>
-        </div>
-        <div className="config-grid">
-          <div className="config-card">
-            <div className="config-card-heading"><div className="config-icon"><Mail size={17}/></div><div><b>Subject Format</b><small>Set text or upload a TXT file</small></div></div>
-            <textarea value={subjectTemplate} onChange={(event) => { setSubjectTemplate(event.target.value); setConfigSaved(false); }} rows={3} placeholder="Enter your email subject format here…"/>
-            {subjectFileName && <div className="loaded-file"><FileText size={13}/>{subjectFileName}</div>}
-            <div className="config-actions"><button className="secondary-button" onClick={() => subjectFileRef.current?.click()}><Upload size={14}/> Upload format</button><input ref={subjectFileRef} className="hidden-file-input" type="file" accept=".txt,text/plain" onChange={(event) => readTemplateFile(event, setSubjectTemplate, setSubjectFileName, "Subject format")}/></div>
+    <main className="ship-main">
+      <div className="dashboard-grid">
+        <section className="light-panel email-config-panel" id="email-configuration">
+          <div className="light-panel-heading">
+            <span className="panel-heading-icon"><Mail size={20}/></span>
+            <div><h2>Email Configuration</h2><small>Prepare your subject and email body</small></div>
+            <span className="panel-step">01</span>
           </div>
-          <div className="config-card">
-            <div className="config-card-heading"><div className="config-icon"><FileText size={17}/></div><div><b>Email Body Format</b><small>Set text or upload TXT / HTML</small></div></div>
-            <textarea ref={bodyTextareaRef} value={bodyTemplate} onChange={(event) => { setBodyTemplate(event.target.value); setConfigSaved(false); }} rows={7} placeholder="Enter your email body format here…"/>
-            {bodyFileName && <div className="loaded-file"><FileText size={13}/>{bodyFileName}</div>}
-            <div className="config-actions config-actions-wrap">
-              <button className="secondary-button" onClick={() => bodyFileRef.current?.click()}><Upload size={14}/> Upload format</button>
-              <button className="secondary-button" onClick={insertSampleMailLayout}><FileText size={14}/> Sample CS layout</button>
-              <button className="secondary-button" onClick={insertShipmentTablePlaceholder} title="Insert table where cursor is placed"><Table size={14}/> Table placeholder</button>
-              <button className="secondary-button" onClick={insertShipmentImagesPlaceholder} title="Insert photos where cursor is placed"><ImageIcon size={14}/> Images placeholder</button>
-              <input ref={bodyFileRef} className="hidden-file-input" type="file" accept=".txt,.html,.htm,text/plain,text/html" onChange={(event) => readTemplateFile(event, setBodyTemplate, setBodyFileName, "Email body format")}/>
+          <div className="light-panel-content">
+            <div className="field-block">
+              <label className="light-field-label" htmlFor="subject-format">Subject Format</label>
+              <textarea id="subject-format" className="subject-editor" value={subjectTemplate} onChange={(event) => { setSubjectTemplate(event.target.value); setConfigSaved(false); }} rows={2} placeholder="Enter your email subject format…"/>
+              {subjectFileName && <div className="light-file-name"><FileText size={13}/>{subjectFileName}</div>}
+              <div className="field-actions">
+                <button className="light-button light-button-secondary light-button-small" onClick={() => subjectFileRef.current?.click()}><Upload size={14}/> Upload subject</button>
+                <input ref={subjectFileRef} className="hidden-file-input" type="file" accept=".txt,text/plain" onChange={(event) => readTemplateFile(event, setSubjectTemplate, setSubjectFileName, "Subject format")}/>
+              </div>
             </div>
-            <div className="placeholder-hint">Use <code>{SHIPMENT_TABLE_PLACEHOLDER}</code> for the table and <code>{SHIPMENT_IMAGES_PLACEHOLDER}</code> for Waybill photos. Photos appear below their Waybill numbers.</div>
-          </div>
-        </div>
-        <div className="config-footer">
-          <span className={configSaved ? "saved-label" : "muted-label"}>{configSaved ? <><CheckCircle2 size={14}/> Saved in this browser</> : "Formats are saved only when you click Save formats."}</span>
-          <button className="lookup-primary" onClick={saveMailFormats}><Save size={15}/> Save formats</button>
-        </div>
-        {templateNotice && <div className="subtle-notice">{templateNotice}</div>}
-      </section>
-
-      <section className="dashboard-section">
-        <div className="section-heading">
-          <div><div className="step-label">STEP 02 · EXCEL UPLOAD</div><h2>Client data workbook</h2></div>
-          <span className="draft-pill"><FileSpreadsheet size={13}/> EXCEL INPUT</span>
-        </div>
-        <input ref={excelFileRef} className="hidden-file-input" type="file" accept=".xlsx,.xls,.csv" onChange={handleExcelUpload}/>
-        {!workbook ? <button className="excel-dropzone" onClick={() => excelFileRef.current?.click()}>
-          <span className="upload-icon"><FileSpreadsheet size={25}/></span>
-          <b>Upload client data Excel file</b>
-          <small>Supported formats: XLSX, XLS and CSV · First worksheet is read</small>
-          <span className="secondary-button"><Upload size={14}/> Choose file</span>
-        </button> : <div className="workbook-panel">
-          <div className="workbook-file">
-            <div className="config-icon green"><FileSpreadsheet size={18}/></div>
-            <div className="workbook-file-info"><b>{workbook.fileName}</b><small>{workbook.sheetName} · {formatBytes(workbook.fileSize)} · {workbook.rows.length} data rows</small></div>
-            <button className="icon-button" onClick={resetWorkbook} aria-label="Remove Excel file"><X size={16}/></button>
-          </div>
-          <div className="column-map">
-            <label htmlFor="waybill-column">Select Waybill column</label>
-            <div className="select-wrap"><select id="waybill-column" value={selectedWaybillColumn} onChange={(event) => { const value = event.target.value; setSelectedWaybillColumn(value); setFieldMapping((current) => ({ ...current, waybill: value === "" ? -1 : Number(value) })); setImageResults([]); setCompletedCount(0); }}><option value="">Choose column</option>{workbook.headers.map((header, index) => <option value={String(index)} key={index}>{header}</option>)}</select><ChevronDown size={15}/></div>
-            <span className="column-detected">{validWaybills.length} unique valid Waybills detected</span>
-          </div>
-          <div className="table-mapping-panel">
-            <div className="mapping-heading">
-              <div><b>Shipment email table columns</b><small>Automatically matched by header. Review or change any column mapping.</small></div>
-              <span className="mapping-count">{mappedTableColumns}/10 matched</span>
+            <div className="field-block body-field-block">
+              <label className="light-field-label" htmlFor="body-format">Email Body Format</label>
+              <textarea ref={bodyTextareaRef} id="body-format" className="body-editor" value={bodyTemplate} onChange={(event) => { setBodyTemplate(event.target.value); setConfigSaved(false); }} rows={10} placeholder="Write or upload your email body format…"/>
+              {bodyFileName && <div className="light-file-name"><FileText size={13}/>{bodyFileName}</div>}
+              <div className="body-tool-row">
+                <button className="light-button light-button-secondary light-button-small" onClick={() => bodyFileRef.current?.click()}><Upload size={14}/> Upload format</button>
+                <button className="light-button light-button-secondary light-button-small" onClick={insertSampleMailLayout}><FileText size={14}/> Load sample</button>
+                <input ref={bodyFileRef} className="hidden-file-input" type="file" accept=".txt,.html,.htm,text/plain,text/html" onChange={(event) => readTemplateFile(event, setBodyTemplate, setBodyFileName, "Email body format")}/>
+              </div>
+              <div className="placeholder-help">
+                <span>Table: <code>{SHIPMENT_TABLE_PLACEHOLDER}</code></span>
+                <span>Photos: <code>{SHIPMENT_IMAGES_PLACEHOLDER}</code></span>
+              </div>
+              <div className="body-insert-row">
+                <button className="light-text-button" onClick={insertShipmentTablePlaceholder}><Table size={14}/> Insert table placeholder</button>
+                <button className="light-text-button" onClick={insertShipmentImagesPlaceholder}><ImageIcon size={14}/> Insert images placeholder</button>
+              </div>
             </div>
-            <div className="field-mapping-grid">
-              {SHIPMENT_COLUMNS.map((column) => (
-                <label className="field-map-item" key={column.key}>
-                  <span>{column.label}</span>
-                  <div className="select-wrap">
-                    <select value={Number.isInteger(Number(fieldMapping[column.key])) && Number(fieldMapping[column.key]) >= 0 ? String(fieldMapping[column.key]) : ""} onChange={(event) => {
-                      const value = event.target.value === "" ? -1 : Number(event.target.value);
-                      setFieldMapping((current) => ({ ...current, [column.key]: value }));
-                      if (column.key === "waybill") {
-                        setSelectedWaybillColumn(value < 0 ? "" : String(value));
-                        setImageResults([]);
-                        setCompletedCount(0);
-                      }
-                    }}>
-                      <option value="">Not present / leave blank</option>
-                      {workbook.headers.map((header, index) => <option value={String(index)} key={index}>{header}</option>)}
-                    </select>
-                    <ChevronDown size={14}/>
-                  </div>
+            <div className="config-save-row">
+              <span className={"format-save-state " + (configSaved ? "saved" : "")}>{configSaved ? <><CheckCircle2 size={14}/> Saved in this browser</> : "Unsaved format changes"}</span>
+              <div className="config-save-actions">
+                <button className="light-button light-button-secondary" onClick={resetMailFormats}><RotateCcw size={14}/> Reset</button>
+                <button className="light-button light-button-primary" onClick={saveMailFormats}><Save size={15}/> Save Formats</button>
+              </div>
+            </div>
+            {templateNotice && <div className="light-inline-notice" role="status">{templateNotice}</div>}
+          </div>
+        </section>
+
+        <section className="light-panel workbook-panel-main" id="client-workbook">
+          <div className="light-panel-heading">
+            <span className="panel-heading-icon"><FileSpreadsheet size={20}/></span>
+            <div><h2>Client Data (Workbook)</h2><small>{workbook ? workbook.fileName : "Upload an Excel workbook to begin"}</small></div>
+            {workbook && <div className="workbook-file-chip"><FileSpreadsheet size={15}/><span>{workbook.fileName}</span><button aria-label="Remove workbook" onClick={resetWorkbook}><X size={15}/></button></div>}
+            <input ref={excelFileRef} className="hidden-file-input" type="file" accept=".xlsx,.xls,.csv" onChange={handleExcelUpload}/>
+          </div>
+          <div className="light-panel-content workbook-content">
+            {!workbook ? <button className="light-upload-empty" onClick={() => excelFileRef.current?.click()}>
+              <span className="upload-empty-icon"><FileSpreadsheet size={26}/></span>
+              <b>Upload Client Data Workbook</b>
+              <small>Excel (.xlsx, .xls) or CSV · First worksheet is read</small>
+              <span className="light-button light-button-primary"><Upload size={14}/> Choose Workbook</span>
+            </button> : <>
+              <div className="workbook-toolbar">
+                <div className="workbook-toolbar-left">
+                  <span className="workbook-meta-pill"><Users size={14}/> {clientCount} clients in file</span>
+                  <span className="workbook-meta-pill"><Rows3 size={14}/> {workbook.rows.length.toLocaleString()} rows</span>
+                  <span className="future-feature-pill">Client filters coming later</span>
+                </div>
+                <label className="workbook-search">
+                  <Search size={16}/>
+                  <input value={workbookSearch} onChange={(event) => setWorkbookSearch(event.target.value)} placeholder="Search Waybill / Client…"/>
+                  {workbookSearch && <button type="button" aria-label="Clear search" onClick={() => setWorkbookSearch("")}><X size={13}/></button>}
                 </label>
-              ))}
+              </div>
+              <div className="workbook-table-wrap">
+                <table className="workbook-data-table">
+                  <thead><tr>{SHIPMENT_COLUMNS.map((column) => <th key={column.key}>{column.label}</th>)}</tr></thead>
+                  <tbody>
+                    {visibleWorkbookRows.slice(0, 25).map(({ cells, rowNumber }) => (
+                      <tr key={rowNumber}>
+                        {SHIPMENT_COLUMNS.map((column) => {
+                          const index = Number(fieldMapping[column.key]);
+                          const value = Number.isInteger(index) && index >= 0 ? cells[index] : "";
+                          return <td key={column.key} title={String(value ?? "")}>{String(value ?? "") || "—"}</td>;
+                        })}
+                      </tr>
+                    ))}
+                    {visibleWorkbookRows.length === 0 && <tr><td colSpan={SHIPMENT_COLUMNS.length} className="empty-table-cell">No matching rows found.</td></tr>}
+                  </tbody>
+                </table>
+              </div>
+              <div className="workbook-table-footer">
+                <span>Showing {Math.min(visibleWorkbookRows.length, 25)} of {visibleWorkbookRows.length} matching rows</span>
+                <span>{validWaybills.length.toLocaleString()} unique valid Waybills</span>
+              </div>
+              <details className="column-mapping-details">
+                <summary><span><Filter size={14}/> Shipment column mapping</span><b>{mappedTableColumns}/10 matched</b></summary>
+                <div className="field-mapping-grid">
+                  {SHIPMENT_COLUMNS.map((column) => (
+                    <label className="field-map-item" key={column.key}>
+                      <span>{column.label}</span>
+                      <div className="select-wrap">
+                        <select value={Number.isInteger(Number(fieldMapping[column.key])) && Number(fieldMapping[column.key]) >= 0 ? String(fieldMapping[column.key]) : ""} onChange={(event) => {
+                          const value = event.target.value === "" ? -1 : Number(event.target.value);
+                          setFieldMapping((current) => ({ ...current, [column.key]: value }));
+                          if (column.key === "waybill") {
+                            setSelectedWaybillColumn(value < 0 ? "" : String(value));
+                            setImageResults([]);
+                            setCompletedCount(0);
+                          }
+                        }}>
+                          <option value="">Not present / leave blank</option>
+                          {workbook.headers.map((header, index) => <option value={String(index)} key={index}>{header}</option>)}
+                        </select>
+                        <ChevronDown size={14}/>
+                      </div>
+                    </label>
+                  ))}
+                </div>
+                {missingTableColumns.length > 0 && <div className="mapping-warning"><AlertCircle size={14}/> Unmapped fields will remain blank: {missingTableColumns.map((column) => column.label).join(", ")}.</div>}
+              </details>
+            </>}
+          </div>
+        </section>
+      </div>
+
+      <section className="light-panel email-preview-panel" id="email-preview">
+        <div className="light-panel-heading preview-panel-heading">
+          <span className="panel-heading-icon"><Eye size={20}/></span>
+          <div><h2>Email Preview — WPS-style Shipment Table</h2><small>{workbook ? workbook.rows.length.toLocaleString() + " rows · " + mappedTableColumns + "/10 columns mapped · " + foundImageCount + " images fetched" : "Upload a workbook to generate the formatted shipment preview"}</small></div>
+          <div className="preview-mode-switch" role="group" aria-label="Preview type">
+            <button className={previewMode === "full" ? "active" : ""} onClick={() => setPreviewMode("full")}><PanelTop size={14}/> Full Email</button>
+            <button className={previewMode === "table" ? "active" : ""} onClick={() => setPreviewMode("table")}><Table size={14}/> Table Only</button>
+            <button className={previewMode === "images" ? "active" : ""} onClick={() => setPreviewMode("images")}><ImageIcon size={14}/> Images Only</button>
+          </div>
+        </div>
+        <div className="light-panel-content preview-content">
+          {workbook ? <>
+            <div className="preview-meta-row">
+              <span><CheckCircle2 size={14}/> {rowsWithImages} Waybills have images</span>
+              <button className="light-text-button" onClick={copyShipmentTable}><Copy size={14}/> Copy Table</button>
             </div>
-            {missingTableColumns.length > 0 && <div className="mapping-warning"><AlertCircle size={14}/> These fields are not mapped and will appear blank in the preview: {missingTableColumns.map((column) => column.label).join(", ")}. Map them when the source columns are available.</div>}
-          </div>
-          <div className="excel-note"><AlertCircle size={14}/> Keep Waybill cells formatted as Text to preserve every digit. Client-wise grouping and email sending are not part of this phase.</div>
-          <div className="table-scroll">
-            <table className="data-table">
-              <thead><tr><th>Excel row</th><th>Client</th><th>Email</th><th>Waybill</th><th>Validation</th></tr></thead>
-              <tbody>{mappedRows.slice(0, 12).map((row) => <tr key={row.rowNumber}><td>{row.rowNumber}</td><td>{row.client || "—"}</td><td>{row.email || "—"}</td><td className="mono-cell">{row.waybill || "—"}</td><td><span className={"status-tag " + (row.valid ? "valid" : "invalid")}>{row.valid ? "Valid" : "Check value"}</span></td></tr>)}</tbody>
-            </table>
-          </div>
-          {mappedRows.length > 12 && <div className="table-caption">Showing first 12 of {mappedRows.length} Excel rows. All valid unique Waybills are included in image processing.</div>}
-        </div>}
+            <div className="email-preview-frame-wrap"><iframe title="Email layout preview" className="email-preview-frame" sandbox="" srcDoc={emailPreviewDocument}/></div>
+            {foundImageCount === 0 && <div className="preview-guidance"><ImageIcon size={15}/> Shipment photos will appear below FYI after image fetching.</div>}
+          </> : <div className="preview-no-workbook"><Eye size={25}/><b>Email preview will appear here</b><span>Upload the client workbook to preview its shipment table and fetched photos.</span></div>}
+        </div>
       </section>
 
-      {workbook && <section className="dashboard-section email-preview-section">
-        <div className="section-heading">
-          <div><div className="step-label">EMAIL FORMAT PREVIEW · TABLE GENERATION</div><h2>WPS-style shipment table</h2></div>
-          <span className="draft-pill"><Table size={13}/> HTML TABLE PREVIEW</span>
+      <section className="action-dock" aria-label="Workbook and image processing actions">
+        <div className="dock-upload">
+          <button className="dock-upload-button" onClick={() => excelFileRef.current?.click()}><Upload size={18}/></button>
+          <div><b>{workbook ? "Change Workbook" : "Upload Workbook"}</b><small>Excel (.xlsx, .xls, .csv)</small></div>
         </div>
-        <div className="email-preview-toolbar">
-          <div><b>{workbook.rows.length} Excel rows · {mappedTableColumns}/10 columns mapped · {foundImageCount} photos ready</b><small>Full mail layout: greeting → shipment table → FYI Waybill photos. Photos appear here after image processing.</small></div>
-          <button className="secondary-button" onClick={copyShipmentTable}><Copy size={14}/> Copy table</button>
+        <div className="dock-metric"><span className="dock-metric-icon metric-green"><CheckCircle2 size={19}/></span><div><b>{workbook ? workbook.rows.length.toLocaleString() : "—"}</b><small>Total Shipments</small></div></div>
+        <div className="dock-metric"><span className="dock-metric-icon metric-purple"><Check size={19}/></span><div><b>{workbook ? validWaybills.length.toLocaleString() : "—"}</b><small>Valid Waybills</small></div></div>
+        <div className="dock-metric"><span className="dock-metric-icon metric-blue"><ImageIcon size={19}/></span><div><b>{workbook ? foundImageCount.toLocaleString() : "—"}</b><small>Images Fetched</small></div></div>
+        <div className="dock-status">
+          {batchRunning ? <><span className="dock-status-dot running"/><b>Fetching {progressPercent}%</b><small>{activeWaybill}</small></> :
+            processingFinished ? <><span className="dock-status-dot done"/><b>Image Fetch Complete</b><small>{completedCount}/{imageResults.length} Waybills checked</small></> :
+            connected ? <><span className="dock-status-dot done"/><b>Extension Ready</b><small>Ready to fetch images</small></> :
+            <><span className="dock-status-dot waiting"/><b>Extension Required</b><small>Connect ShipPic extension</small></>}
         </div>
-        <div className="email-preview-frame-wrap">
-          <iframe title="Rendered email body and shipment table preview" className="email-preview-frame" sandbox="" srcDoc={emailPreviewDocument}/>
+        <div className="dock-actions">
+          {batchRunning ? <button className="light-button light-button-danger" onClick={stopImageProcessing}><Square size={15}/> Stop Fetch</button> :
+            <button className="light-button light-button-primary" onClick={startImageProcessing} disabled={!connected || !workbook || validWaybills.length === 0}><Play size={15}/> {processingFinished ? "Fetch Again" : "Fetch Images"}</button>}
+          <button className="light-button light-button-generate" disabled title="Email sending will be added in a later phase"><Send size={16}/> Generate Email <span className="coming-soon">Later</span></button>
         </div>
-        {!/\{\{\s*SHIPMENT_TABLE\s*\}\}/i.test(bodyTemplate) && <div className="preview-fallback-note">Table is appended after the body because the table placeholder is not present. Add <code>{SHIPMENT_TABLE_PLACEHOLDER}</code> to set its position.</div>}
-        {!/\{\{\s*SHIPMENT_IMAGES\s*\}\}/i.test(bodyTemplate) && <div className="preview-fallback-note">Photos are appended after the body because the image placeholder is not present. Add <code>{SHIPMENT_IMAGES_PLACEHOLDER}</code> after “FYI,” to match your sample email.</div>}
-        {foundImageCount === 0 && <div className="preview-privacy-note"><ImageIcon size={14}/> Shipment photos will appear below FYI after image fetching is complete.</div>}
-        <div className="preview-privacy-note"><ShieldCheck size={14}/> Preview is generated in your browser. No email is sent and the Excel workbook is not uploaded to the server.</div>
-      </section>}
-
-      <section className="dashboard-section">
-        <div className="section-heading">
-          <div><div className="step-label">STEP 03 · IMAGE PROCESSING</div><h2>Fetch Waybill images</h2></div>
-          <span className="draft-pill"><ImageIcon size={13}/> SHIP PIC3 LOOKUP</span>
-        </div>
-        <div className="processing-intro">
-          <div className="chat-source"><span className="lookup-chat-mark">S</span><div><b>SHIP PIC3</b><small>Google Chat · Exact Waybill search · Up to 2 images per Waybill</small></div><a href={CHAT_URL} target="_blank" rel="noreferrer">Open group <ExternalLink size={12}/></a></div>
-          <div className="processing-actions">
-            <button className="lookup-primary" onClick={startImageProcessing} disabled={batchRunning || !workbook || validWaybills.length === 0}><Play size={14}/> {batchRunning ? "Processing…" : "Fetch images"}</button>
-            {batchRunning && <button className="secondary-button stop-button" onClick={stopImageProcessing}><Square size={13}/> Stop</button>}
-            {!connected && <span className="extension-required"><Puzzle size={14}/> Extension required</span>}
-          </div>
-        </div>
-
-        {imageResults.length > 0 && <div className="results-summary">
-          <div><small>Unique Waybills</small><b>{imageResults.length}</b></div>
-          <div><small>Completed</small><b>{completedCount}</b></div>
-          <div><small>Images found</small><b className="green-text">{foundCount}</b></div>
-          <div><small>Not found / errors</small><b className="red-text">{failedCount}</b></div>
-        </div>}
-
-        {batchRunning && <div className="active-progress"><div className="progress-label"><span>Currently searching <b>{activeWaybill}</b></span><span>{completedCount} / {imageResults.length}</span></div><div className="progress-track"><span style={{ width: (imageResults.length ? (completedCount / imageResults.length) * 100 : 0) + "%" }}/></div><small>Waybills are searched one at a time to avoid overlapping Google Chat requests.</small></div>}
-
-        {imageResults.length > 0 ? <div className="results-list">
-          {imageResults.map((item) => <div className="result-row" key={item.waybill}>
-            <div className="result-main"><div className="result-waybill"><b>{item.waybill}</b><small>{item.message || (item.status === "Pending" ? "Waiting in queue" : item.status === "Searching" ? "Searching SHIP PIC3…" : "")}</small></div><span className={"status-tag " + item.status.toLowerCase().replace(/\s+/g, "-")}>{item.status}</span></div>
-            {item.photos?.length > 0 && <div className="result-photos">{item.photos.map((photo, index) => <a href={photo} target="_blank" rel="noreferrer" key={index}><img src={photo} alt={"Waybill " + item.waybill + " shipment photo " + (index + 1)}/></a>)}</div>}
-          </div>)}
-          {!batchRunning && <div className="results-footer"><span>{rowsWithImages} Waybills have at least one image.</span><button className="text-button" onClick={() => setImageResults([])}><RefreshCw size={13}/> Clear results</button></div>}
-        </div> : <div className="image-empty"><div className="upload-icon"><Search size={22}/></div><b>Shipment images will appear here</b><small>Upload Excel and click Fetch images. Each unique Waybill will be searched in SHIP PIC3.</small></div>}
-
-        <div className={"notice " + notice.kind} role="status"><Sparkles size={16}/><span>{notice.text}</span></div>
-        {!connected && <div className="lookup-extension-note"><Puzzle size={19}/><div><b>Chrome Extension required</b><p>ShipPic uses the companion extension to access your signed-in Google Chat session. Load the extension and refresh this website.</p><a href="https://github.com/taffuwebx09/shippic-mail-automation/tree/main/extension" target="_blank" rel="noreferrer">Extension source in GitHub <ExternalLink size={13}/></a></div></div>}
       </section>
 
-      <div className="scope-note"><ShieldCheck size={16}/><span><b>Current phase:</b> Mail formats + Excel reading + image fetching. Client-wise grouping, email generation and sending are intentionally not active yet.</span></div>
+      {notice.text && <div className={"light-global-notice " + notice.kind} role="status"><Sparkles size={15}/><span>{notice.text}</span></div>}
+      {!connected && <div className="light-extension-note"><Puzzle size={17}/><span><b>Chrome Extension required.</b> Load the stable ShipPic extension in Chrome and refresh this dashboard to enable Google Chat image fetching.</span><a href="https://github.com/taffuwebx09/shippic-mail-automation/tree/main/extension" target="_blank" rel="noreferrer">Extension source <ExternalLink size={13}/></a></div>}
     </main>
-    <footer><span>ShipPic Mail Automation</span><span>Configure → Upload Excel → Fetch Images</span></footer>
+    <footer className="light-dashboard-footer"><span>ShipPic Mail Automation</span><span>Configure → Upload Workbook → Fetch Images → Preview</span></footer>
   </div>;
 }
