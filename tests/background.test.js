@@ -282,7 +282,10 @@ test("builds a Gmail MIME draft with inline photos and CID references", () => {
   assert.match(decoded, /Subject: =\?UTF-8\?B\?/);
   assert.match(decoded, /multipart\/related/);
   assert.match(decoded, /multipart\/alternative/);
-  assert.match(decoded, /src="cid:shippic-image-1@mail-automation"/);
+  const htmlPart = decoded.split("Content-Type: text/html; charset=UTF-8")[1].split("--shippic_alternative_")[0];
+  const encodedHtml = htmlPart.trim();
+  const htmlDecoded = Buffer.from(encodedHtml, "base64").toString("utf8");
+  assert.match(htmlDecoded, /src="cid:shippic-image-1@mail-automation"/);
   assert.match(decoded, /Content-ID: <shippic-image-1@mail-automation>/);
   assert.match(decoded, /Content-Type: image\/jpeg/);
   assert.match(decoded, /AQIDBA==/);
