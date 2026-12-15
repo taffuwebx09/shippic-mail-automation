@@ -282,10 +282,16 @@ test("builds a Gmail MIME draft with inline photos and CID references", () => {
   assert.match(decoded, /Subject: =\?UTF-8\?B\?/);
   assert.match(decoded, /multipart\/related/);
   assert.match(decoded, /multipart\/alternative/);
-  const htmlPart = decoded.split("Content-Type: text/html; charset=UTF-8\\r\\nContent-Transfer-Encoding: base64\\r\\n\\r\\n")[1];
-  assert.ok(htmlPart, "HTML MIME part must exist");
-  const encodedHtml = htmlPart.split("\\r\\n--shippic_alternative_")[0].replace(/\\s/g, "");
-  const htmlDecoded = Buffer.from(encodedHtml, "base64").toString("utf8");
+  const mimeLines = decoded.split("\\n");
+  const htmlHeaderIndex = mimeLines.findIndex((line) => line.includes("Content-Type: text/html; charset=UTF-8"));
+  assert.ok(htmlHeaderIndex >= 0, "HTML MIME part must exist");
+  const transferHeaderIndex = mimeLines.findIndex((line, index) => index > htmlHeaderIndex && line.includes("Content-Transfer-Encoding: base64"));
+  assert.ok(transferHeaderIndex >= 0, "HTML MIME transfer encoding header must exist");
+  const htmlPayloadLines = [];
+  for (let index = transferHeaderIndex + 1; index < mimeLines.length && !mimeLines[index].startsWith("--shippic_alternative_"); index += 1) {
+    if (mimeLines[index].trim()) htmlPayloadLines.push(mimeLines[index].trim());
+  }
+  const htmlDecoded = Buffer.from(htmlPayloadLines.join(""), "base64").toString("utf8");
   assert.match(htmlDecoded, /src="cid:shippic-image-1@mail-automation"/);
   assert.match(decoded, /Content-ID: <shippic-image-1@mail-automation>/);
   assert.match(decoded, /Content-Type: image\/jpeg/);
