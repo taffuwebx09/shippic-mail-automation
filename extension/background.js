@@ -4,6 +4,13 @@ const MAX_IMAGE_BYTES = 12 * 1024 * 1024;
 const MAX_IMAGES_PER_WAYBILL = 2;
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (message?.type === "CREATE_GMAIL_DRAFT") {
+    createGmailDraft(message.payload || {})
+      .then((draft) => sendResponse({ draft }))
+      .catch((error) => sendResponse({ error: error?.message || "Could not create the Gmail draft." }));
+    return true;
+  }
+
   if (message?.type === "SEARCH_WAYBILL") {
     const waybill = String(message.waybill || "").trim().replace(/^'+/, "");
     if (!/^\d{8,25}$/.test(waybill)) {
@@ -355,4 +362,168 @@ async function blobToDataUrl(blob, contentType) {
     binary += String.fromCharCode(...bytes.subarray(offset, offset + chunkSize));
   }
   return "data:" + contentType + ";base64," + btoa(binary);
+}
+
+
+const MAX_DRAFT_IMAGE_BYTES = 15 * 1024 * 1024;
+
+async function createGmailDraft(payload) {
+  const subject = String(payload.subject || "").replace(/[\r\n]+/g, " ").trim();
+  const htmlBody = String(payload.htmlBody || "");
+  if (!subject) throw new Error("Email subject is empty. Set a Subject Format before generating the draft.");
+  if (!htmlBody || !htmlBody.includes("<html")) throw new Error("Email body is empty or invalid. Check the saved Email Body Format.");
+  if (/\{\{\s*(SHIPMENT_TABLE|SHIPMENT_IMAGES)\s*\}\}/i.test(htmlBody)) {
+    throw new Error("The email body still contains an unfilled shipment placeholder. Add the Excel workbook and fetch shipment images first.");
+  }
+
+  const rawMessage = buildGmailMimeMessage(subject, htmlBody);
+  const token = await getOfficeAccountToken();
+  const response = await fetch("https://gmail.googleapis.com/gmail/v1/users/me/drafts", {
+    method: "POST",
+    headers: {
+      Authorization: "Bearer " + token,
+      "Content-Type": "application/json",
+      Accept: "application/json"
+    },
+    body: JSON.stringify({ message: { raw: rawMessage } })
+  });
+
+  if (!response.ok) {
+    const body = await response.text().catch(() => "");
+    let detail = body;
+    try { detail = JSON.parse(body).error?.message || body; } catch {}
+    if (response.status === 401) {
+      throw new Error("Gmail authorization expired. Reload the ShipPic extension and authorize Gmail Compose permission again.");
+    }
+    if (response.status === 403) {
+      throw new Error("Gmail permission denied (403). Enable Gmail API and add https://www.googleapis.com/auth/gmail.compose in Google Auth Platform → Data Access. Then reload and re-authorize the extension. " + detail);
+    }
+    if (response.status === 400 && /recipient|address|to:/i.test(detail)) {
+      throw new Error("Gmail rejected the draft because it needs a recipient. The recipient field must be supplied or added before draft creation in this account.");
+    }
+    throw new Error("Gmail draft creation failed (" + response.status + "): " + detail);
+  }
+
+  const draft = await response.json();
+  if (!draft.id) throw new Error("Gmail returned success but did not provide a Draft ID.");
+
+  const draftUrl = "https://mail.google.com/mail/u/0/#drafts/" + encodeURIComponent(draft.id);
+  try {
+    await chrome.tabs.create({ url: draftUrl, active: true });
+  } catch {
+    // The draft is already saved; the website will show a Gmail Drafts fallback link.
+  }
+
+  return {
+    id: draft.id,
+    messageId: draft.message?.id || "",
+    threadId: draft.message?.threadId || "",
+    url: draftUrl,
+    subject
+  };
+}
+
+function buildGmailMimeMessage(subject, htmlBody) {
+  let html = htmlBody;
+  const inlineImages = [];
+  let totalImageBytes = 0;
+  let imageNumber = 0;
+
+  html = html.replace(/src=(["'])data:(image\/[a-z0-9.+-]+);base64,([a-z0-9+/=]+)\1/gi,
+    (_match, quote, mimeType, base64) => {
+      const padding = (base64.match(/=*$/) || [""])[0].length;
+      const byteLength = Math.floor(base64.length * 3 / 4) - padding;
+      totalImageBytes += byteLength;
+      if (totalImageBytes > MAX_DRAFT_IMAGE_BYTES) {
+        throw new Error("The selected shipment photos exceed the safe Gmail draft limit (18 MB before MIME encoding). Split the workbook into smaller batches and generate separate drafts.");
+      }
+
+      imageNumber += 1;
+      const contentId = "shippic-image-" + imageNumber + "@mail-automation";
+      const extension = mimeType.toLowerCase() === "image/png" ? "png"
+        : mimeType.toLowerCase() === "image/webp" ? "webp"
+        : mimeType.toLowerCase() === "image/gif" ? "gif"
+        : "jpg";
+      const filename = "shipment-photo-" + imageNumber + "." + extension;
+
+      inlineImages.push({ contentId, mimeType: mimeType.toLowerCase(), base64, filename });
+      return "src=" + quote + "cid:" + contentId + quote;
+    });
+
+  const relatedBoundary = "shippic_related_" + Date.now() + "_" + Math.random().toString(36).slice(2);
+  const alternativeBoundary = "shippic_alternative_" + Date.now() + "_" + Math.random().toString(36).slice(2);
+  const plainText = htmlToPlainText(html);
+  const parts = [
+    "MIME-Version: 1.0",
+    "Subject: " + encodeMimeHeader(subject),
+    "Content-Type: multipart/related; boundary=\"" + relatedBoundary + "\"",
+    "",
+    "--" + relatedBoundary,
+    "Content-Type: multipart/alternative; boundary=\"" + alternativeBoundary + "\"",
+    "",
+    "--" + alternativeBoundary,
+    "Content-Type: text/plain; charset=UTF-8",
+    "Content-Transfer-Encoding: base64",
+    "",
+    wrapBase64(encodeUtf8Base64(plainText)),
+    "--" + alternativeBoundary,
+    "Content-Type: text/html; charset=UTF-8",
+    "Content-Transfer-Encoding: base64",
+    "",
+    wrapBase64(encodeUtf8Base64(html)),
+    "--" + alternativeBoundary + "--"
+  ];
+
+  for (const image of inlineImages) {
+    parts.push(
+      "--" + relatedBoundary,
+      "Content-Type: " + image.mimeType + "; name=\"" + image.filename + "\"",
+      "Content-Transfer-Encoding: base64",
+      "Content-ID: <" + image.contentId + ">",
+      "Content-Disposition: inline; filename=\"" + image.filename + "\"",
+      "",
+      wrapBase64(image.base64)
+    );
+  }
+  parts.push("--" + relatedBoundary + "--", "");
+
+  return encodeUtf8Base64(parts.join("\r\n"))
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/g, "");
+}
+
+function htmlToPlainText(html) {
+  return String(html)
+    .replace(/<img\b[^>]*alt=(["'])(.*?)\1[^>]*>/gi, "\n[$2]\n")
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<\/(p|div|tr|h[1-6]|li|table)>/gi, "\n")
+    .replace(/<[^>]*>/g, " ")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&quot;/gi, "\"")
+    .replace(/&#39;/gi, "'")
+    .replace(/[ \t]+\n/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+function encodeMimeHeader(value) {
+  return "=?UTF-8?B?" + encodeUtf8Base64(String(value)) + "?=";
+}
+
+function encodeUtf8Base64(value) {
+  const bytes = new TextEncoder().encode(String(value));
+  let binary = "";
+  const chunkSize = 0x8000;
+  for (let offset = 0; offset < bytes.length; offset += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(offset, offset + chunkSize));
+  }
+  return btoa(binary);
+}
+
+function wrapBase64(value) {
+  return String(value).match(/.{1,76}/g)?.join("\r\n") || "";
 }

@@ -23,6 +23,27 @@ const SUBJECT_KEY = "shippic_subject_format_v1";
 const BODY_KEY = "shippic_body_format_v1";
 const WAYBILL_PATTERN = /^\d{8,25}$/;
 
+function formatIndiaDate(date = new Date()) {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Kolkata",
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric"
+  }).formatToParts(date);
+  const day = parts.find((part) => part.type === "day")?.value || "";
+  const month = parts.find((part) => part.type === "month")?.value || "";
+  const year = parts.find((part) => part.type === "year")?.value || "";
+  return [day, month, year].join("-");
+}
+
+function buildDraftSubject(template) {
+  return String(template || "")
+    .replace(/\{\{\s*DATE\s*\}\}/gi, formatIndiaDate())
+    .replace(/\{\{\s*CURRENT_DATE\s*\}\}/gi, formatIndiaDate())
+    .replace(/[\r\n]+/g, " ")
+    .trim();
+}
+
 function cleanCell(value) {
   return String(value ?? "").trim().replace(/^'+/, "").replace(/\s+/g, "");
 }
@@ -61,6 +82,9 @@ export default function App() {
   const [completedCount, setCompletedCount] = useState(0);
   const [workbookSearch, setWorkbookSearch] = useState("");
   const [previewMode, setPreviewMode] = useState("full");
+  const [draftCreating, setDraftCreating] = useState(false);
+  const [draftUrl, setDraftUrl] = useState("");
+  const [draftSubject, setDraftSubject] = useState("");
 
   const subjectFileRef = useRef(null);
   const bodyFileRef = useRef(null);
@@ -212,6 +236,23 @@ export default function App() {
       }
       if (data.type === "SEARCH_STARTED") return;
 
+      if (data.type === "GMAIL_DRAFT_STARTED") {
+        setDraftCreating(true);
+        return;
+      }
+      if (data.type === "GMAIL_DRAFT_CREATED") {
+        setDraftCreating(false);
+        setDraftUrl(data.draft?.url || "");
+        setDraftSubject(data.draft?.subject || "");
+        setNotice({ kind: "success", text: "Gmail draft created. Add the recipient in Gmail, review the email and photos, then press Send manually." });
+        return;
+      }
+      if (data.type === "GMAIL_DRAFT_ERROR") {
+        setDraftCreating(false);
+        setNotice({ kind: "error", text: data.message || "Could not create the Gmail draft." });
+        return;
+      }
+
       const waybill = data.waybill || activeWaybillRef.current;
       if (!waybill || waybill !== activeWaybillRef.current) return;
 
@@ -237,6 +278,43 @@ export default function App() {
       startQueueItemRef.current = null;
     };
   }, []);
+
+  const generateGmailDraft = () => {
+    if (!connected) {
+      setNotice({ kind: "error", text: "ShipPic extension is not connected. Reload the extension and refresh this dashboard." });
+      return;
+    }
+    if (!workbook) {
+      setNotice({ kind: "error", text: "Upload the client workbook before generating an email draft." });
+      return;
+    }
+    if (!processingFinished) {
+      setNotice({ kind: "error", text: "Complete image fetching for the workbook before generating the Gmail draft." });
+      return;
+    }
+    if (!foundImageCount) {
+      setNotice({ kind: "error", text: "No shipment images were found. Fetch at least one image before generating the draft." });
+      return;
+    }
+    if (!subjectTemplate.trim() || !bodyTemplate.trim()) {
+      setNotice({ kind: "error", text: "Set both Subject Format and Email Body Format before generating the Gmail draft." });
+      return;
+    }
+
+    const subject = buildDraftSubject(subjectTemplate);
+    const isHtml = /\.(html?|xhtml)$/i.test(bodyFileName) ||
+      /<(?:html|body|p|div|br|table|span|strong|b|h[1-6])(?:\s|>|\/)/i.test(bodyTemplate);
+    const htmlBody = renderEmailBodyHtml(bodyTemplate, shipmentTableHtml, isHtml, shipmentImagesHtml);
+    setDraftCreating(true);
+    setDraftUrl("");
+    setDraftSubject(subject);
+    setNotice({ kind: "info", text: "Creating your Gmail draft with the shipment table and " + foundImageCount + " inline photos. Nothing will be sent automatically." });
+    window.postMessage({
+      source: "shippic-web",
+      type: "CREATE_GMAIL_DRAFT",
+      payload: { subject, htmlBody }
+    }, window.location.origin);
+  };
 
   const saveMailFormats = () => {
     window.localStorage.setItem(SUBJECT_KEY, subjectTemplate);
@@ -427,6 +505,7 @@ export default function App() {
             <div className="field-block">
               <label className="light-field-label" htmlFor="subject-format">Subject Format</label>
               <textarea id="subject-format" className="subject-editor" value={subjectTemplate} onChange={(event) => { setSubjectTemplate(event.target.value); setConfigSaved(false); }} rows={2} placeholder="Enter your email subject format…"/>
+              <div className="subject-date-hint">Use <code>{"{{DATE}}"}</code> to insert today's date automatically (DD-MM-YYYY, India time).</div>
               {subjectFileName && <div className="light-file-name"><FileText size={13}/>{subjectFileName}</div>}
               <div className="field-actions">
                 <button className="light-button light-button-secondary light-button-small" onClick={() => subjectFileRef.current?.click()}><Upload size={14}/> Upload subject</button>
@@ -579,11 +658,13 @@ export default function App() {
         <div className="dock-actions">
           {batchRunning ? <button className="light-button light-button-danger" onClick={stopImageProcessing}><Square size={15}/> Stop Fetch</button> :
             <button className="light-button light-button-primary" onClick={startImageProcessing} disabled={!connected || !workbook || validWaybills.length === 0}><Play size={15}/> {processingFinished ? "Fetch Again" : "Fetch Images"}</button>}
-          <button className="light-button light-button-generate" disabled title="Email sending will be added in a later phase"><Send size={16}/> Generate Email <span className="coming-soon">Later</span></button>
+          <button className="light-button light-button-generate" onClick={generateGmailDraft} disabled={draftCreating || !connected || !workbook || !processingFinished || foundImageCount === 0 || !subjectTemplate.trim() || !bodyTemplate.trim()} title="Create a Gmail draft. You will add the recipient and press Send yourself.">{draftCreating ? <><RefreshCw size={16} className="spin-icon"/> Creating Draft…</> : <><Send size={16}/> Generate Email Draft</>}</button>
+          <span className="draft-manual-send-note">Opens Gmail Draft · You click Send manually</span>
         </div>
       </section>
 
       {notice.text && <div className={"light-global-notice " + notice.kind} role="status"><Sparkles size={15}/><span>{notice.text}</span></div>}
+      {draftUrl && <div className="draft-created-banner"><Mail size={16}/><span><b>Gmail draft ready:</b> {draftSubject}</span><a href={draftUrl} target="_blank" rel="noreferrer">Open Draft in Gmail <ExternalLink size={13}/></a></div>}
       {!connected && <div className="light-extension-note"><Puzzle size={17}/><span><b>Chrome Extension required.</b> Load the stable ShipPic extension in Chrome and refresh this dashboard to enable Google Chat image fetching.</span><a href="https://github.com/taffuwebx09/shippic-mail-automation/tree/main/extension" target="_blank" rel="noreferrer">Extension source <ExternalLink size={13}/></a></div>}
     </main>
     <footer className="light-dashboard-footer"><span>ShipPic Mail Automation</span><span>Configure → Upload Workbook → Fetch Images → Preview</span></footer>

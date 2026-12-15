@@ -8,6 +8,40 @@ window.addEventListener("message", (event) => {
     return;
   }
 
+  if (data.type === "CREATE_GMAIL_DRAFT" && data.payload && typeof data.payload === "object") {
+    window.postMessage({ source: "shippic-extension", type: "GMAIL_DRAFT_STARTED" }, window.location.origin);
+    try {
+      chrome.runtime.sendMessage({ type: "CREATE_GMAIL_DRAFT", payload: data.payload }, (response) => {
+        if (chrome.runtime.lastError) {
+          window.postMessage({
+            source: "shippic-extension",
+            type: "GMAIL_DRAFT_ERROR",
+            message: "Extension connection failed: " + chrome.runtime.lastError.message + ". Reload the extension and website."
+          }, window.location.origin);
+        } else if (response?.draft?.id) {
+          window.postMessage({
+            source: "shippic-extension",
+            type: "GMAIL_DRAFT_CREATED",
+            draft: response.draft
+          }, window.location.origin);
+        } else {
+          window.postMessage({
+            source: "shippic-extension",
+            type: "GMAIL_DRAFT_ERROR",
+            message: response?.error || "Gmail did not return a draft. Check Gmail API and OAuth permissions."
+          }, window.location.origin);
+        }
+      });
+    } catch {
+      window.postMessage({
+        source: "shippic-extension",
+        type: "GMAIL_DRAFT_ERROR",
+        message: "The extension was refreshed. Reload this website tab and try again."
+      }, window.location.origin);
+    }
+    return;
+  }
+
   if (data.type === "SEARCH_WAYBILL" && /^\d{8,25}$/.test(data.waybill || "")) {
     window.postMessage({ source: "shippic-extension", type: "SEARCH_STARTED", waybill: data.waybill }, window.location.origin);
     try {

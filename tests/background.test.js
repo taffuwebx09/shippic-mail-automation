@@ -18,6 +18,8 @@ function loadBackground(fetchImpl = async () => { throw new Error("Unexpected fe
     Blob,
     Uint8Array,
     btoa,
+    TextEncoder,
+    tabs: { create: async () => ({ id: 1 }) },
     fetch: fetchImpl
   };
   vm.createContext(context);
@@ -32,7 +34,10 @@ function loadBackground(fetchImpl = async () => { throw new Error("Unexpected fe
       blobToDataUrl,
       downloadMessageImage,
       lookupShipmentPhoto,
-      findTargetSpace
+      findTargetSpace,
+      buildGmailMimeMessage,
+      htmlToPlainText,
+      createGmailDraft
     };
   `, context);
   return context.__test;
@@ -266,4 +271,80 @@ test("full lookup downloads and returns only two photos when the waybill message
   assert.equal(result.imageDataUrl, result.imageDataUrls[0]);
   assert.equal(requests.filter((url) => url.pathname.startsWith("/v1/media/")).length, 2);
   assert.equal(requests.some((url) => url.pathname.endsWith("/messages")), false);
+});
+
+
+test("builds a Gmail MIME draft with inline photos and CID references", () => {
+  const api = loadBackground();
+  const html = '<html><body><p>Hi Team</p><img alt="Waybill 12345678901234" src="data:image/jpeg;base64,AQIDBA=="></body></html>';
+  const raw = api.buildGmailMimeMessage("CS Call :: 15-12-2026", html);
+  const decoded = Buffer.from(raw, "base64url").toString("utf8");
+  assert.match(decoded, /Subject: =\?UTF-8\?B\?/);
+  assert.match(decoded, /multipart\/related/);
+  assert.match(decoded, /multipart\/alternative/);
+  assert.match(decoded, /src="cid:shippic-image-1@mail-automation"/);
+  assert.match(decoded, /Content-ID: <shippic-image-1@mail-automation>/);
+  assert.match(decoded, /Content-Type: image\/jpeg/);
+  assert.match(decoded, /AQIDBA==/);
+  assert.match(decoded, /Waybill 12345678901234/);
+});
+
+test("creates a Gmail draft only and opens its Drafts URL without sending", async () => {
+  const requests = [];
+  const openedTabs = [];
+  const context = {
+    chrome: {
+      runtime: { onMessage: { addListener() {} }, lastError: null },
+      identity: { getAuthToken: (_options, callback) => callback("test-token") },
+      tabs: { create: async ({ url }) => { openedTabs.push(url); return { id: 7 }; } }
+    },
+    URL, Blob, Uint8Array, TextEncoder, btoa,
+    fetch: async (url, options = {}) => {
+      requests.push({ url: String(url), options });
+      return {
+        ok: true,
+        json: async () => ({ id: "draft-123", message: { id: "message-123", threadId: "thread-123" } })
+      };
+    }
+  };
+  vm.createContext(context);
+  vm.runInContext(source + "globalThis.__createDraft = createGmailDraft;", context);
+  const draft = await context.__createDraft({
+    subject: "CS Call :: 15-12-2026",
+    htmlBody: "<html><body><p>Hi CS Team</p></body></html>"
+  });
+  assert.equal(draft.id, "draft-123");
+  assert.equal(draft.subject, "CS Call :: 15-12-2026");
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].url, "https://gmail.googleapis.com/gmail/v1/users/me/drafts");
+  assert.match(requests[0].options.body, /"raw"/);
+  assert.equal(requests[0].url.includes("/send"), false);
+  assert.equal(openedTabs[0], "https://mail.google.com/mail/u/0/#drafts/draft-123");
+});
+
+test("rejects drafts with unresolved shipment placeholders", async () => {
+  const context = {
+    chrome: {
+      runtime: { onMessage: { addListener() {} }, lastError: null },
+      identity: { getAuthToken: (_options, callback) => callback("test-token") },
+      tabs: { create: async () => ({ id: 1 }) }
+    },
+    URL, Blob, Uint8Array, TextEncoder, btoa,
+    fetch: async () => { throw new Error("Gmail fetch must not run"); }
+  };
+  vm.createContext(context);
+  vm.runInContext(source + "globalThis.__createDraft = createGmailDraft;", context);
+  await assert.rejects(
+    () => context.__createDraft({ subject: "Test", htmlBody: "<html>{{SHIPMENT_TABLE}}</html>" }),
+    /unfilled shipment placeholder/
+  );
+});
+
+test("rejects Gmail draft image payloads that exceed the safe pre-encoding limit", () => {
+  const api = loadBackground();
+  const largeImage = "A".repeat(21 * 1024 * 1024);
+  assert.throws(
+    () => api.buildGmailMimeMessage("Test", '<html><img src="data:image/jpeg;base64,' + largeImage + '"></html>'),
+    /exceed the safe Gmail draft limit/
+  );
 });

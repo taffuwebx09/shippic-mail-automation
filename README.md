@@ -111,3 +111,14 @@ The dashboard now uses a light, blue-accented workspace layout:
 - WPS-style email preview is placed below the two main panels and supports Full Email, Table Only, and Images Only views.
 - Image-fetch status and counts are displayed in a bottom action dock. The existing sequential SHIP PIC3 lookup flow is still used.
 - Client-wise filtering and email sending are not activated in this phase; Generate Email is visibly disabled until those features are implemented.
+
+
+## Gmail draft generation (manual-send workflow)
+
+- The dashboard's Generate Email button creates an unsent Gmail draft through the Chrome extension and Gmail API.
+- The draft subject replaces `{{DATE}}` and `{{CURRENT_DATE}}` with the current India date in `DD-MM-YYYY` format.
+- The full HTML email includes the WPS-style 10-column shipment table and each found Waybill's photos as inline CID image parts.
+- The recipient (To) field is intentionally left empty so the user can enter the recipient in Gmail.
+- The extension opens the created draft in Gmail. The project does not call Gmail `messages.send` or `drafts.send`; the user must review and click Send manually.
+- Gmail API must be enabled and the `https://www.googleapis.com/auth/gmail.compose` scope added to Google Auth Platform → Data Access. The same scope is listed in the extension manifest.
+- The extension version is 0.3.1. After updating/reloading it, the user must re-authorize the added Gmail scope.

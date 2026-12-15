@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "ShipPic Mail Automation",
-  "version": "0.3.0",
-  "description": "Search a waybill in your signed-in SHIP PIC3 Google Chat group and return its related shipment photo.",
+  "version": "0.3.1",
+  "description": "Search shipment photos in SHIP PIC3 and prepare complete Gmail drafts with shipment tables and inline photos.",
   "permissions": [
     "tabs",
     "identity",
@@ -14,7 +14,9 @@
     "https://*.googleusercontent.com/*",
     "https://*.gstatic.com/*",
     "https://chat.googleapis.com/*",
-    "https://www.googleapis.com/*"
+    "https://www.googleapis.com/*",
+    "https://gmail.googleapis.com/*",
+    "https://mail.google.com/*"
   ],
   "background": {
     "service_worker": "background.js"
@@ -35,7 +37,8 @@
     "scopes": [
       "https://www.googleapis.com/auth/chat.spaces.readonly",
       "https://www.googleapis.com/auth/chat.messages.readonly",
-      "https://www.googleapis.com/auth/drive.readonly"
+      "https://www.googleapis.com/auth/drive.readonly",
+      "https://www.googleapis.com/auth/gmail.compose"
     ]
   },
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAtYUOOacVNFJyGzpiovmxHr26GC1H0orKCJnGbplJARwRH6A4N0U6ZsRQe3S6nwumVMB4rHP3Qdj9Lwneur/pMqcEAZLX4oN1NpVdYHK+eCrE0+7jROsWxAbYcrdu+zD1oP2r/D9+kYsoViU6yt++KWvp+VP40TMdhrqC44HljGYWBGzC+bdzA2fil74uPRU25XsXZr2uTTluRSHvN4yJjkZC2dIxk6zQXd6vA4unNv9qvt51RBxnMzsIbLLDpS0IGn5ZoTdAsq6AKZPUJUJaLlCQYhpIJ3Vo5mIq8RJBRfYzpLDZLC4hHHiUy26+dPAt4CdUN8EC62N12d30AqcYVwIDAQAB"
