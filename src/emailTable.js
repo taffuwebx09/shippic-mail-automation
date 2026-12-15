@@ -1,0 +1,99 @@
+export const SHIPMENT_TABLE_PLACEHOLDER = "{{SHIPMENT_TABLE}}";
+
+export const SHIPMENT_COLUMNS = [
+  { key: "waybill", label: "Waybill", aliases: ["waybill","waybillno","waybillnumber","awb","awbno","awbnumber","wbn","wbnno","shipmentno","shipmentnumber"] },
+  { key: "client", label: "Client", aliases: ["client","clientname","customer","customername"] },
+  { key: "amount", label: "Amount", aliases: ["amount","orderamount","shipmentamount","codamount","declaredvalue"] },
+  { key: "statusType", label: "Status Type", aliases: ["statustype","status","shipmentstatus"] },
+  { key: "remarks", label: "Remarks", aliases: ["remarks","remark","comments","comment"] },
+  { key: "shipmentCondition", label: "Shipment Condition", aliases: ["shipmentcondition","condition","packagecondition"] },
+  { key: "weightCapturedAtRpc", label: "Weight captured at RPC", aliases: ["weightcapturedatrpc","weightatrpc","rpcweight","capturedweight"] },
+  { key: "fmTime", label: "FM Time", aliases: ["fmtime","fmdate","fieldmanagertime","fieldmanagerdate"] },
+  { key: "securityRemark", label: "Security Remark", aliases: ["securityremark","securityremarks","securitycomment"] },
+  { key: "lostLocation", label: "Lost Location", aliases: ["lostlocation","locationlost","stolenlocation","lostat"] }
+];
+
+export function normalizeHeader(value) {
+  return String(value ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
+}
+
+export function detectShipmentColumnMapping(headers = []) {
+  const normalizedHeaders = headers.map(normalizeHeader);
+  return Object.fromEntries(SHIPMENT_COLUMNS.map((column) => {
+    const index = normalizedHeaders.findIndex((header) => column.aliases.includes(header));
+    return [column.key, index >= 0 ? index : -1];
+  }));
+}
+
+export function escapeHtml(value) {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function cellValue(row, columnIndex) {
+  const index = Number(columnIndex);
+  if (!Number.isInteger(index) || index < 0 || !Array.isArray(row)) return "";
+  return row[index] == null ? "" : String(row[index]).trim();
+}
+
+export function buildShipmentTableHtml(rows = [], mapping = {}) {
+  const border = "1px solid #111111";
+  const headerStyle = [
+    "background-color:#c6d9f1","color:#111111","font-family:Arial,Helvetica,sans-serif",
+    "font-size:12px","font-weight:700","text-align:center","vertical-align:middle",
+    "padding:6px 8px","border:" + border,"white-space:normal","word-break:break-word"
+  ].join(";");
+  const cellStyle = [
+    "background-color:#e7e7e7","color:#111111","font-family:Arial,Helvetica,sans-serif",
+    "font-size:12px","font-weight:400","text-align:center","vertical-align:middle",
+    "padding:5px 7px","border:" + border,"white-space:normal","word-break:break-word"
+  ].join(";");
+
+  const headerCells = SHIPMENT_COLUMNS
+    .map((column) => '<th scope="col" style="' + headerStyle + '">' + escapeHtml(column.label) + "</th>")
+    .join("");
+  const bodyRows = rows.map((row) => {
+    const cells = SHIPMENT_COLUMNS.map((column) =>
+      '<td style="' + cellStyle + '">' + escapeHtml(cellValue(row, mapping[column.key])) + "</td>"
+    ).join("");
+    return "<tr>" + cells + "</tr>";
+  }).join("");
+
+  return '<table role="table" border="1" cellpadding="0" cellspacing="0" width="100%" ' +
+    'style="width:100%;border-collapse:collapse;border-spacing:0;table-layout:auto;' +
+    'border:1px solid #111111;margin:0;font-family:Arial,Helvetica,sans-serif;">' +
+    "<thead><tr>" + headerCells + "</tr></thead>" +
+    "<tbody>" + bodyRows + "</tbody></table>";
+}
+
+export function buildShipmentTablePlainText(rows = [], mapping = {}) {
+  const headers = SHIPMENT_COLUMNS.map((column) => column.label).join("\t");
+  const lines = rows.map((row) =>
+    SHIPMENT_COLUMNS.map((column) => cellValue(row, mapping[column.key])).join("\t")
+  );
+  return [headers, ...lines].join("\n");
+}
+
+export function renderEmailBodyHtml(bodyTemplate = "", tableHtml = "", isHtml = false) {
+  const source = String(bodyTemplate ?? "");
+  const placeholderPattern = /\{\{\s*SHIPMENT_TABLE\s*\}\}/gi;
+  const hasPlaceholder = placeholderPattern.test(source);
+  placeholderPattern.lastIndex = 0;
+  let body = isHtml ? source : escapeHtml(source).replace(/\r\n|\r|\n/g, "<br>");
+
+  if (hasPlaceholder) {
+    body = body.replace(placeholderPattern, tableHtml);
+  } else if (tableHtml) {
+    body += (body ? "<br><br>" : "") + tableHtml;
+  }
+
+  return '<!doctype html><html><head><meta charset="utf-8">' +
+    '<meta name="viewport" content="width=device-width,initial-scale=1"></head>' +
+    '<body style="margin:0;padding:16px;background:#ffffff;color:#111111;' +
+    'font-family:Arial,Helvetica,sans-serif;font-size:13px;line-height:1.45;">' +
+    body + "</body></html>";
+}

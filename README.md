@@ -77,10 +77,11 @@ The dashboard currently supports:
 Client-wise grouping, email generation, and email sending are intentionally deferred to a later phase. Email formats are stored locally in the browser for now. Excel data is parsed in the browser and is not uploaded to a server.
 
 
-## Future phase: formatted shipment table in email
+## Shipment table generation (implemented preview)
 
-- Generate an HTML shipment-details table from Excel data, styled to closely match the WPS copy/paste layout.
-- Preserve the 10 requested columns in this order: Waybill, Client, Amount, Status Type, Remarks, Shipment Condition, Weight captured at RPC, FM Time, Security Remark, Lost Location.
-- Allow the saved Email Body Format to contain a `{{SHIPMENT_TABLE}}` placeholder. The generated table will replace this placeholder when email generation is implemented.
-- Use email-client-friendly HTML with inline CSS for header fill, cell borders, spacing, and alignment.
-- Keep this as a future feature; do not change the currently working Mail Configuration, Excel Upload, or Google Chat image-fetch workflow in this phase.
+- Generate an email-friendly HTML shipment table from the uploaded Excel rows, styled to resemble the WPS copy/paste format with a light-blue header, light-grey cells, black borders, and centered values.
+- Keep the ten columns in this exact order: Waybill, Client, Amount, Status Type, Remarks, Shipment Condition, Weight captured at RPC, FM Time, Security Remark, Lost Location.
+- Auto-detect source columns and allow manual mapping for all ten fields. Unmapped values remain blank rather than being guessed.
+- Insert `{{SHIPMENT_TABLE}}` in the Email Body Format to place the generated table at that position. If the placeholder is absent, the preview appends the table after the body.
+- The preview is browser-local and sandboxed. The Copy table button uses rich HTML clipboard where supported.
+- This phase only previews the prepared email body. It does not send email, group clients, or change the Google Chat photo-fetch workflow.

@@ -1,9 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as XLSX from "xlsx";
 import {
+  SHIPMENT_COLUMNS,
+  SHIPMENT_TABLE_PLACEHOLDER,
+  buildShipmentTableHtml,
+  buildShipmentTablePlainText,
+  detectShipmentColumnMapping,
+  renderEmailBodyHtml
+} from "./emailTable.js";
+import {
   Package, ShieldCheck, Puzzle, ExternalLink, Sparkles, Mail, FileText,
   Upload, FileSpreadsheet, Save, Play, Square, CheckCircle2, AlertCircle,
-  Search, Image as ImageIcon, RefreshCw, X, ChevronDown
+  Search, Image as ImageIcon, RefreshCw, X, ChevronDown, Copy, Table
 } from "lucide-react";
 import "./lookup.css";
 
@@ -43,6 +51,7 @@ export default function App() {
 
   const [workbook, setWorkbook] = useState(null);
   const [selectedWaybillColumn, setSelectedWaybillColumn] = useState("");
+  const [fieldMapping, setFieldMapping] = useState({});
   const [imageResults, setImageResults] = useState([]);
   const [batchRunning, setBatchRunning] = useState(false);
   const [activeWaybill, setActiveWaybill] = useState("");
@@ -50,6 +59,7 @@ export default function App() {
 
   const subjectFileRef = useRef(null);
   const bodyFileRef = useRef(null);
+  const bodyTextareaRef = useRef(null);
   const excelFileRef = useRef(null);
   const queueRef = useRef([]);
   const queueIndexRef = useRef(-1);
@@ -84,6 +94,24 @@ export default function App() {
 
   const foundCount = imageResults.filter((item) => item.status === "Found").length;
   const failedCount = imageResults.filter((item) => ["Not found", "Failed", "Timed out"].includes(item.status)).length;
+
+  const shipmentTableHtml = useMemo(
+    () => workbook ? buildShipmentTableHtml(workbook.rows, fieldMapping) : "",
+    [workbook, fieldMapping]
+  );
+  const shipmentTableText = useMemo(
+    () => workbook ? buildShipmentTablePlainText(workbook.rows, fieldMapping) : "",
+    [workbook, fieldMapping]
+  );
+  const emailPreviewDocument = useMemo(() => {
+    const isHtml = /\.(html?|xhtml)$/i.test(bodyFileName) ||
+      /<(?:html|body|p|div|br|table|span|strong|b|h[1-6])(?:\s|>|\/)/i.test(bodyTemplate);
+    return renderEmailBodyHtml(bodyTemplate, shipmentTableHtml, isHtml);
+  }, [bodyTemplate, bodyFileName, shipmentTableHtml]);
+  const missingTableColumns = SHIPMENT_COLUMNS.filter((column) =>
+    !Number.isInteger(Number(fieldMapping[column.key])) || Number(fieldMapping[column.key]) < 0
+  );
+  const mappedTableColumns = SHIPMENT_COLUMNS.length - missingTableColumns.length;
 
   useEffect(() => {
     const startQueueItem = (index) => {
@@ -187,6 +215,40 @@ export default function App() {
     setTemplateNotice("Subject and body formats saved in this browser.");
   };
 
+  const insertShipmentTablePlaceholder = () => {
+    const textarea = bodyTextareaRef.current;
+    const start = textarea?.selectionStart ?? bodyTemplate.length;
+    const end = textarea?.selectionEnd ?? bodyTemplate.length;
+    const updated = bodyTemplate.slice(0, start) + SHIPMENT_TABLE_PLACEHOLDER + bodyTemplate.slice(end);
+    setBodyTemplate(updated);
+    setConfigSaved(false);
+    setTemplateNotice("Shipment table placeholder inserted. Save formats to keep this change.");
+    window.requestAnimationFrame(() => {
+      if (!textarea) return;
+      const cursor = start + SHIPMENT_TABLE_PLACEHOLDER.length;
+      textarea.focus();
+      textarea.setSelectionRange(cursor, cursor);
+    });
+  };
+
+  const copyShipmentTable = async () => {
+    if (!shipmentTableHtml) return;
+    try {
+      if (navigator.clipboard?.write && typeof ClipboardItem !== "undefined") {
+        await navigator.clipboard.write([new ClipboardItem({
+          "text/html": new Blob([shipmentTableHtml], { type: "text/html" }),
+          "text/plain": new Blob([shipmentTableText], { type: "text/plain" })
+        })]);
+        setTemplateNotice("Styled shipment table copied. Paste it into a rich-text email editor.");
+      } else {
+        await navigator.clipboard.writeText(shipmentTableText);
+        setTemplateNotice("Table text copied. Rich HTML clipboard is not available in this browser.");
+      }
+    } catch {
+      setTemplateNotice("Clipboard access was blocked. Use the email body preview to verify the generated table.");
+    }
+  };
+
   const readTemplateFile = async (event, setter, fileSetter, label) => {
     const file = event.target.files?.[0];
     if (!file) return;
@@ -216,17 +278,21 @@ export default function App() {
       const rows = matrix.slice(1).filter((row) => row.some((cell) => String(cell ?? "").trim() !== ""));
       if (!rows.length) throw new Error("No data rows were found below the header row.");
 
-      const waybillColumn = detectColumn(headers, ["waybill", "waybillno", "waybillnumber", "awb", "awbno", "awbnumber", "wbn", "wbnno", "shipmentno", "shipmentnumber"]);
+      const detectedMapping = detectShipmentColumnMapping(headers);
+      const waybillColumn = detectedMapping.waybill;
       const clientColumn = detectColumn(headers, ["client", "clientname", "customer", "customername"]);
       const emailColumn = detectColumn(headers, ["email", "emailid", "clientemail", "customermail", "recipientemail"]);
       setWorkbook({ fileName: file.name, fileSize: file.size, sheetName, headers, rows, clientIndex: clientColumn, emailIndex: emailColumn });
-      setSelectedWaybillColumn(String(waybillColumn >= 0 ? waybillColumn : 0));
+      const effectiveMapping = { ...detectedMapping, waybill: waybillColumn >= 0 ? waybillColumn : 0 };
+      setFieldMapping(effectiveMapping);
+      setSelectedWaybillColumn(String(effectiveMapping.waybill));
       setImageResults([]);
       setCompletedCount(0);
       setNotice({ kind: "success", text: "Excel loaded: " + rows.length + " data rows found. Confirm the Waybill column, then start image processing." });
     } catch (error) {
       setWorkbook(null);
       setSelectedWaybillColumn("");
+      setFieldMapping({});
       setNotice({ kind: "error", text: error?.message || "Could not read the Excel file." });
     }
     event.target.value = "";
@@ -266,6 +332,7 @@ export default function App() {
     if (batchRunning) stopImageProcessing();
     setWorkbook(null);
     setSelectedWaybillColumn("");
+    setFieldMapping({});
     setImageResults([]);
     setCompletedCount(0);
     setActiveWaybill("");
@@ -304,9 +371,14 @@ export default function App() {
           </div>
           <div className="config-card">
             <div className="config-card-heading"><div className="config-icon"><FileText size={17}/></div><div><b>Email Body Format</b><small>Set text or upload TXT / HTML</small></div></div>
-            <textarea value={bodyTemplate} onChange={(event) => { setBodyTemplate(event.target.value); setConfigSaved(false); }} rows={7} placeholder="Enter your email body format here…"/>
+            <textarea ref={bodyTextareaRef} value={bodyTemplate} onChange={(event) => { setBodyTemplate(event.target.value); setConfigSaved(false); }} rows={7} placeholder="Enter your email body format here…"/>
             {bodyFileName && <div className="loaded-file"><FileText size={13}/>{bodyFileName}</div>}
-            <div className="config-actions"><button className="secondary-button" onClick={() => bodyFileRef.current?.click()}><Upload size={14}/> Upload format</button><input ref={bodyFileRef} className="hidden-file-input" type="file" accept=".txt,.html,.htm,text/plain,text/html" onChange={(event) => readTemplateFile(event, setBodyTemplate, setBodyFileName, "Email body format")}/></div>
+            <div className="config-actions config-actions-wrap">
+              <button className="secondary-button" onClick={() => bodyFileRef.current?.click()}><Upload size={14}/> Upload format</button>
+              <button className="secondary-button" onClick={insertShipmentTablePlaceholder} title="Insert the table where your cursor is placed"><Table size={14}/> Insert table placeholder</button>
+              <input ref={bodyFileRef} className="hidden-file-input" type="file" accept=".txt,.html,.htm,text/plain,text/html" onChange={(event) => readTemplateFile(event, setBodyTemplate, setBodyFileName, "Email body format")}/>
+            </div>
+            <div className="placeholder-hint">Use <code>{SHIPMENT_TABLE_PLACEHOLDER}</code> where the shipment table should appear in your email body.</div>
           </div>
         </div>
         <div className="config-footer">
@@ -335,10 +407,39 @@ export default function App() {
           </div>
           <div className="column-map">
             <label htmlFor="waybill-column">Select Waybill column</label>
-            <div className="select-wrap"><select id="waybill-column" value={selectedWaybillColumn} onChange={(event) => { setSelectedWaybillColumn(event.target.value); setImageResults([]); setCompletedCount(0); }}><option value="">Choose column</option>{workbook.headers.map((header, index) => <option value={String(index)} key={index}>{header}</option>)}</select><ChevronDown size={15}/></div>
+            <div className="select-wrap"><select id="waybill-column" value={selectedWaybillColumn} onChange={(event) => { const value = event.target.value; setSelectedWaybillColumn(value); setFieldMapping((current) => ({ ...current, waybill: value === "" ? -1 : Number(value) })); setImageResults([]); setCompletedCount(0); }}><option value="">Choose column</option>{workbook.headers.map((header, index) => <option value={String(index)} key={index}>{header}</option>)}</select><ChevronDown size={15}/></div>
             <span className="column-detected">{validWaybills.length} unique valid Waybills detected</span>
           </div>
-          <div className="excel-note"><AlertCircle size={14}/> Keep Waybill cells formatted as Text in Excel to preserve every digit. This step reads the data but does not group clients yet.</div>
+          <div className="table-mapping-panel">
+            <div className="mapping-heading">
+              <div><b>Shipment email table columns</b><small>Automatically matched by header. Review or change any column mapping.</small></div>
+              <span className="mapping-count">{mappedTableColumns}/10 matched</span>
+            </div>
+            <div className="field-mapping-grid">
+              {SHIPMENT_COLUMNS.map((column) => (
+                <label className="field-map-item" key={column.key}>
+                  <span>{column.label}</span>
+                  <div className="select-wrap">
+                    <select value={Number.isInteger(Number(fieldMapping[column.key])) && Number(fieldMapping[column.key]) >= 0 ? String(fieldMapping[column.key]) : ""} onChange={(event) => {
+                      const value = event.target.value === "" ? -1 : Number(event.target.value);
+                      setFieldMapping((current) => ({ ...current, [column.key]: value }));
+                      if (column.key === "waybill") {
+                        setSelectedWaybillColumn(value < 0 ? "" : String(value));
+                        setImageResults([]);
+                        setCompletedCount(0);
+                      }
+                    }}>
+                      <option value="">Not present / leave blank</option>
+                      {workbook.headers.map((header, index) => <option value={String(index)} key={index}>{header}</option>)}
+                    </select>
+                    <ChevronDown size={14}/>
+                  </div>
+                </label>
+              ))}
+            </div>
+            {missingTableColumns.length > 0 && <div className="mapping-warning"><AlertCircle size={14}/> These fields are not mapped and will appear blank in the preview: {missingTableColumns.map((column) => column.label).join(", ")}. Map them when the source columns are available.</div>}
+          </div>
+          <div className="excel-note"><AlertCircle size={14}/> Keep Waybill cells formatted as Text to preserve every digit. Client-wise grouping and email sending are not part of this phase.</div>
           <div className="table-scroll">
             <table className="data-table">
               <thead><tr><th>Excel row</th><th>Client</th><th>Email</th><th>Waybill</th><th>Validation</th></tr></thead>
@@ -348,6 +449,22 @@ export default function App() {
           {mappedRows.length > 12 && <div className="table-caption">Showing first 12 of {mappedRows.length} Excel rows. All valid unique Waybills are included in image processing.</div>}
         </div>}
       </section>
+
+      {workbook && <section className="dashboard-section email-preview-section">
+        <div className="section-heading">
+          <div><div className="step-label">EMAIL FORMAT PREVIEW · TABLE GENERATION</div><h2>WPS-style shipment table</h2></div>
+          <span className="draft-pill"><Table size={13}/> HTML TABLE PREVIEW</span>
+        </div>
+        <div className="email-preview-toolbar">
+          <div><b>{workbook.rows.length} Excel rows · {mappedTableColumns}/10 columns mapped</b><small>All 10 columns are preserved in the generated HTML table, including blank values.</small></div>
+          <button className="secondary-button" onClick={copyShipmentTable}><Copy size={14}/> Copy table</button>
+        </div>
+        <div className="email-preview-frame-wrap">
+          <iframe title="Rendered email body and shipment table preview" className="email-preview-frame" sandbox="" srcDoc={emailPreviewDocument}/>
+        </div>
+        {!/\{\{\s*SHIPMENT_TABLE\s*\}\}/i.test(bodyTemplate) && <div className="preview-fallback-note">Table is currently appended after the body because the placeholder has not been inserted. Add <code>{SHIPMENT_TABLE_PLACEHOLDER}</code> to control its exact position.</div>}
+        <div className="preview-privacy-note"><ShieldCheck size={14}/> Preview is generated in your browser. No email is sent and the Excel workbook is not uploaded to the server.</div>
+      </section>}
 
       <section className="dashboard-section">
         <div className="section-heading">
