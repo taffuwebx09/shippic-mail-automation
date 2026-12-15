@@ -296,7 +296,7 @@ test("builds a Gmail MIME draft with inline photos and CID references", () => {
   assert.match(decoded, /Content-ID: <shippic-image-1@mail-automation>/);
   assert.match(decoded, /Content-Type: image\/jpeg/);
   assert.match(decoded, /AQIDBA==/);
-  assert.match(decoded, /Waybill 12345678901234/);
+  assert.match(htmlDecoded, /Waybill 12345678901234/);
 });
 
 test("creates a Gmail draft only and opens its Drafts URL without sending", async () => {
