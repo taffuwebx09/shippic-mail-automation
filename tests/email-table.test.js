@@ -125,7 +125,7 @@ test("applies user-selected shipment table header background and text colors", (
   assert.match(html, /color:#ffffff/);
 });
 
-test("appends the default email signature after shipment content and escapes it", () => {
+test("appends the default email signature after shipment content and keeps plain text escaped", () => {
   const rendered = renderEmailBodyHtml(
     "Hi Team,\\n{{SHIPMENT_TABLE}}\\n{{SHIPMENT_IMAGES}}",
     "<table>rows</table>",
@@ -136,4 +136,12 @@ test("appends the default email signature after shipment content and escapes it"
   assert.ok(rendered.indexOf("<img") < rendered.indexOf("Regards,"));
   assert.ok(rendered.includes("Taffu &lt;Operations&gt;"));
   assert.equal(rendered.includes("<Operations>"), false);
+});
+
+test("appends a pasted rich-text signature with its formatting and logo image", () => {
+  const signature = '<p><strong style="color:#d84836">Best Regards,</strong></p>' +
+    '<p><em>Ansari Tafajjul</em></p><img src="https://example.com/logo.png" width="300" alt="Company logo">';
+  const rendered = renderEmailBodyHtml("Hi Team", "", false, "", signature);
+  assert.ok(rendered.includes('<strong style="color:#d84836">Best Regards,</strong>'));
+  assert.ok(rendered.includes('<img src="https://example.com/logo.png" width="300" alt="Company logo">'));
 });
