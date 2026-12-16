@@ -350,6 +350,7 @@ test("sends the approved message through Gmail messages.send without creating a 
   const requests = [];
   const context = {
     chrome: {
+      runtime: { onMessage: { addListener() {} }, lastError: null },
       identity: { getAuthToken: (_options, callback) => callback("test-token") }
     },
     URL, Blob, Uint8Array, TextEncoder, btoa,
@@ -390,6 +391,7 @@ test("rejects invalid To recipients before calling Gmail", async () => {
   let calls = 0;
   const context = {
     chrome: {
+      runtime: { onMessage: { addListener() {} }, lastError: null },
       identity: { getAuthToken: (_options, callback) => callback("test-token") }
     },
     URL, Blob, Uint8Array, TextEncoder, btoa,
