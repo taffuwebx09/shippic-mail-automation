@@ -416,7 +416,12 @@ async function createGmailDraft(payload) {
     : ccRecipients.length === savedCcRecipients.length &&
       ccRecipients.every((email) => savedCcRecipients.some((saved) => saved.toLowerCase() === email.toLowerCase()));
 
-  const draftUrl = "https://mail.google.com/mail/u/0/#drafts/" + encodeURIComponent(draft.id);
+  // Gmail's web UI can open the specific draft composer using its message ID.
+  // Keep the stable Drafts-folder URL as a fallback if Gmail omits that ID.
+  const messageId = draft.message?.id || "";
+  const draftUrl = messageId
+    ? "https://mail.google.com/mail/u/0/#inbox?compose=" + encodeURIComponent(messageId)
+    : "https://mail.google.com/mail/u/0/#drafts/" + encodeURIComponent(draft.id);
   try {
     await chrome.tabs.create({ url: draftUrl, active: true });
   } catch {
