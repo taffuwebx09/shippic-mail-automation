@@ -318,7 +318,9 @@ export default function App() {
         return;
       }
 
-      const waybill = data.waybill || activeWaybillRef.current;
+      const waybill = String(data.waybill || "").trim();
+      // Ignore unlabelled/stale extension responses. Never guess the active
+      // waybill for a photo whose request identity is missing.
       if (!waybill || waybill !== activeWaybillRef.current) return;
 
       if (data.type === "SEARCH_RESULT") {
