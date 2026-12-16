@@ -408,6 +408,14 @@ async function createGmailDraft(payload) {
   const draft = await response.json();
   if (!draft.id) throw new Error("Gmail returned success but did not provide a Draft ID.");
 
+  // Confirm Gmail retained CC in the parsed draft, instead of assuming that
+  // the MIME header alone was sufficient.
+  const savedCcRecipients = await readDraftCcRecipients(token, draft.id);
+  const ccVerified = savedCcRecipients === null
+    ? null
+    : ccRecipients.length === savedCcRecipients.length &&
+      ccRecipients.every((email) => savedCcRecipients.some((saved) => saved.toLowerCase() === email.toLowerCase()));
+
   const draftUrl = "https://mail.google.com/mail/u/0/#drafts/" + encodeURIComponent(draft.id);
   try {
     await chrome.tabs.create({ url: draftUrl, active: true });
@@ -420,8 +428,36 @@ async function createGmailDraft(payload) {
     messageId: draft.message?.id || "",
     threadId: draft.message?.threadId || "",
     url: draftUrl,
-    subject
+    subject,
+    ccRecipients,
+    ccVerified
   };
+}
+
+async function readDraftCcRecipients(token, draftId) {
+  try {
+    const response = await fetch(
+      "https://gmail.googleapis.com/gmail/v1/users/me/drafts/" + encodeURIComponent(draftId) + "?format=full",
+      {
+        headers: {
+          Authorization: "Bearer " + token,
+          Accept: "application/json"
+        }
+      }
+    );
+    if (!response.ok) return null;
+
+    const savedDraft = await response.json();
+    const headers = savedDraft.message?.payload?.headers || [];
+    const ccHeader = headers.find((header) => String(header.name || "").toLowerCase() === "cc");
+    if (!ccHeader?.value) return [];
+
+    const addresses = String(ccHeader.value).match(/[A-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi) || [];
+    return normalizeCcRecipients(addresses);
+  } catch {
+    // Draft creation should still succeed if Gmail's follow-up verification is unavailable.
+    return null;
+  }
 }
 
 function normalizeCcRecipients(value) {
@@ -429,10 +465,13 @@ function normalizeCcRecipients(value) {
   const unique = [];
 
   for (const recipient of recipients) {
-    const email = String(recipient ?? "").trim();
-    if (!email) continue;
+    const enteredValue = String(recipient ?? "").trim();
+    if (!enteredValue) continue;
+    // Accept plain addresses and contacts copied as Name <email>.
+    const bracketedAddress = enteredValue.match(/<\s*([^<>]+?)\s*>/);
+    const email = (bracketedAddress ? bracketedAddress[1] : enteredValue).trim();
     if (!/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(email)) {
-      throw new Error("Invalid default CC email address: " + email);
+      throw new Error("Invalid default CC email address: " + enteredValue);
     }
     if (!unique.some((existing) => existing.toLowerCase() === email.toLowerCase())) {
       unique.push(email);
@@ -476,7 +515,7 @@ function buildGmailMimeMessage(subject, htmlBody, ccRecipients = []) {
   const parts = [
     "MIME-Version: 1.0",
     "Subject: " + encodeMimeHeader(subject),
-    ...(cc.length ? ["Cc: " + cc.join(", ")] : []),
+    ...(cc.length ? ["Cc: " + cc.map((email) => "<" + email + ">").join(", ")] : []),
     "Content-Type: multipart/related; boundary=\"" + relatedBoundary + "\"",
     "",
     "--" + relatedBoundary,
