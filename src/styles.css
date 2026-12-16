@@ -209,3 +209,16 @@ button,input,textarea,select{font:inherit}
 .light-dashboard .subject-date-hint code{padding:2px 5px;border:1px solid #dce7f3;border-radius:4px;background:#f0f5fb;color:#245d9b}
 .light-dashboard .draft-manual-send-note{flex-basis:100%;color:#687a91;text-align:right;font-size:9px}
 @media(max-width:900px){.light-dashboard .draft-manual-send-note{text-align:center}}
+
+
+/* Tell users exactly why Gmail Draft generation is not ready */
+.light-dashboard .draft-readiness-note{
+  flex-basis:100%;
+  max-width:100%;
+  color:#9b6517;
+  text-align:right;
+  font-size:9px;
+  line-height:1.45;
+  overflow-wrap:anywhere;
+}
+@media(max-width:900px){.light-dashboard .draft-readiness-note{text-align:center}}

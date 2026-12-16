@@ -162,6 +162,14 @@ export default function App() {
 
   const processingFinished = !batchRunning && imageResults.length > 0 && completedCount >= imageResults.length;
   const progressPercent = imageResults.length ? Math.round((completedCount / imageResults.length) * 100) : 0;
+  const draftDisabledReasons = [
+    !connected ? "Connect or reload the ShipPic Chrome extension" : "",
+    !workbook ? "Upload the client workbook" : "",
+    !processingFinished ? "Finish fetching images for all Waybills" : "",
+    foundImageCount === 0 ? "Fetch at least one shipment image" : "",
+    !subjectTemplate.trim() ? "Enter a Subject Format" : "",
+    !bodyTemplate.trim() ? "Enter an Email Body Format" : ""
+  ].filter(Boolean);
   const missingTableColumns = SHIPMENT_COLUMNS.filter((column) =>
     !Number.isInteger(Number(fieldMapping[column.key])) || Number(fieldMapping[column.key]) < 0
   );
@@ -660,6 +668,7 @@ export default function App() {
             <button className="light-button light-button-primary" onClick={startImageProcessing} disabled={!connected || !workbook || validWaybills.length === 0}><Play size={15}/> {processingFinished ? "Fetch Again" : "Fetch Images"}</button>}
           <button className="light-button light-button-generate" onClick={generateGmailDraft} disabled={draftCreating || !connected || !workbook || !processingFinished || foundImageCount === 0 || !subjectTemplate.trim() || !bodyTemplate.trim()} title="Create a Gmail draft. You will add the recipient and press Send yourself.">{draftCreating ? <><RefreshCw size={16} className="spin-icon"/> Creating Draft…</> : <><Send size={16}/> Generate Email Draft</>}</button>
           <span className="draft-manual-send-note">Opens Gmail Draft · You click Send manually</span>
+          {draftDisabledReasons.length > 0 && <span className="draft-readiness-note">To enable Generate Email Draft: {draftDisabledReasons.join(" · ")}.</span>}
         </div>
       </section>
 
