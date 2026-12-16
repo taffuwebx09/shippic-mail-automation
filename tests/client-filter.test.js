@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { filterRowsByClients, getClientOptions } from "../src/clientFilter.js";
+import { filterRowsByClients, getClientOptions, getValidWaybillsForClients } from "../src/clientFilter.js";
 
 const rows = [
   ["1001", "AMAZONCRETURNS"],
@@ -34,4 +34,32 @@ test("clearing the client selection returns no rows", () => {
 
 test("a workbook without a Client column remains unfiltered", () => {
   assert.equal(filterRowsByClients(rows, -1, []), rows);
+});
+
+
+test("image queue contains only the selected clients after selection changes", () => {
+  const workbookRows = [
+    ["13624636063726", "ITHINK EXPRESS"],
+    ["14931321606585", "AMAZONCRETURNS"],
+    ["14931324741255", "AMAZONCRETURNS"],
+    ["195042672406740", "AJIO SURFACE"],
+    ["195042691422656", "AJIO SURFACE"],
+    ["bad-waybill", "AMAZONCRETURNS"],
+    ["14931321606585", "AMAZONCRETURNS"]
+  ];
+
+  const amazonQueue = getValidWaybillsForClients(workbookRows, 1, 0, ["amazoncreturns"]);
+  assert.deepEqual(amazonQueue, ["14931321606585", "14931324741255"]);
+
+  const ajioQueue = getValidWaybillsForClients(workbookRows, 1, 0, ["ajio surface"]);
+  assert.deepEqual(ajioQueue, ["195042672406740", "195042691422656"]);
+
+  const allClients = getClientOptions(workbookRows, 1).map((client) => client.key);
+  assert.deepEqual(getValidWaybillsForClients(workbookRows, 1, 0, allClients), [
+    "13624636063726",
+    "14931321606585",
+    "14931324741255",
+    "195042672406740",
+    "195042691422656"
+  ]);
 });
