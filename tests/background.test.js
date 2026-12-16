@@ -351,7 +351,8 @@ test("creates a Gmail draft with CC recipients, verifies them in Gmail and does 
   assert.match(decodedRaw, /^Cc: <team@example\.com>, <lead@example\.com>$/m);
   assert.equal(requests[1].url, "https://gmail.googleapis.com/gmail/v1/users/me/drafts/draft-123?format=full");
   assert.equal(requests[0].url.includes("/send"), false);
-  assert.equal(openedTabs[0], "https://mail.google.com/mail/u/0/#drafts/draft-123");
+  assert.equal(openedTabs[0], "https://mail.google.com/mail/u/0/#inbox?compose=message-123");
+  assert.equal(draft.url, openedTabs[0]);
 });
 
 test("rejects drafts with unresolved shipment placeholders", async () => {
