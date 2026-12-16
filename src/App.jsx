@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import * as XLSX from "xlsx";
 import { getClientOptions, filterRowsByClients, getValidWaybillsForClients } from "./clientFilter.js";
 import { normalizeSignatureHtml } from "./signatureHtml.js";
+import { buildDraftSubject, resolveSubjectClientName } from "./subjectTemplate.js";
 import {
   SHIPMENT_COLUMNS,
   SHIPMENT_TABLE_PLACEHOLDER,
@@ -47,27 +48,6 @@ function parseCcRecipients(value) {
   return { recipients, invalid };
 }
 
-function formatIndiaDate(date = new Date()) {
-  const parts = new Intl.DateTimeFormat("en-GB", {
-    timeZone: "Asia/Kolkata",
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric"
-  }).formatToParts(date);
-  const day = parts.find((part) => part.type === "day")?.value || "";
-  const month = parts.find((part) => part.type === "month")?.value || "";
-  const year = parts.find((part) => part.type === "year")?.value || "";
-  return [day, month, year].join("-");
-}
-
-function buildDraftSubject(template) {
-  return String(template || "")
-    .replace(/\{\{\s*DATE\s*\}\}/gi, formatIndiaDate())
-    .replace(/\{\{\s*CURRENT_DATE\s*\}\}/gi, formatIndiaDate())
-    .replace(/[\r\n]+/g, " ")
-    .trim();
-}
-
 function cleanCell(value) {
   return String(value ?? "").trim().replace(/^'+/, "").replace(/\s+/g, "");
 }
@@ -88,7 +68,10 @@ function formatBytes(bytes) {
 export default function App() {
   const [subjectTemplate, setSubjectTemplate] = useState(() => window.localStorage.getItem(SUBJECT_KEY) || "");
   const [bodyTemplate, setBodyTemplate] = useState(() => window.localStorage.getItem(BODY_KEY) || "");
-  const [configSaved, setConfigSaved] = useState(false);
+  const [configSaved, setConfigSaved] = useState(() => Boolean(
+    window.localStorage.getItem(SUBJECT_KEY)?.trim() && window.localStorage.getItem(BODY_KEY)?.trim()
+  ));
+  const [subjectSaved, setSubjectSaved] = useState(() => Boolean(window.localStorage.getItem(SUBJECT_KEY)?.trim()));
   const [templateNotice, setTemplateNotice] = useState("");
   const [subjectFileName, setSubjectFileName] = useState("");
   const [bodyFileName, setBodyFileName] = useState("");
@@ -146,6 +129,11 @@ export default function App() {
       : selectedClientKeys.length === 0
         ? "None selected"
         : selectedClientKeys.length + " selected";
+  const selectedClientNames = useMemo(
+    () => clientOptions.filter((client) => selectedClientKeySet.has(client.key)).map((client) => client.name),
+    [clientOptions, selectedClientKeySet]
+  );
+  const subjectClientName = resolveSubjectClientName(selectedClientNames, allClientsSelected);
   const filteredWorkbookRows = useMemo(
     () => workbook
       ? filterRowsByClients(workbook.rows, workbook.clientIndex, selectedClientKeys)
@@ -370,7 +358,7 @@ export default function App() {
       return;
     }
 
-    const subject = buildDraftSubject(subjectTemplate);
+    const subject = buildDraftSubject(subjectTemplate, subjectClientName);
     const isHtml = /\.(html?|xhtml)$/i.test(bodyFileName) ||
       /<(?:html|body|p|div|br|table|span|strong|b|h[1-6])(?:\s|>|\/)/i.test(bodyTemplate);
     const htmlBody = renderEmailBodyHtml(bodyTemplate, shipmentTableHtml, isHtml, shipmentImagesHtml, defaultSignature);
@@ -410,9 +398,21 @@ export default function App() {
     setSettingsNotice("");
   };
 
+  const saveSubjectFormat = () => {
+    if (!subjectTemplate.trim()) {
+      setTemplateNotice("Enter a Subject Format before saving it.");
+      setSubjectSaved(false);
+      return;
+    }
+    window.localStorage.setItem(SUBJECT_KEY, subjectTemplate);
+    setSubjectSaved(true);
+    setTemplateNotice("Subject line saved in this browser. Client and date will update automatically in each new draft.");
+  };
+
   const saveMailFormats = () => {
     window.localStorage.setItem(SUBJECT_KEY, subjectTemplate);
     window.localStorage.setItem(BODY_KEY, bodyTemplate);
+    setSubjectSaved(Boolean(subjectTemplate.trim()));
     setConfigSaved(true);
     setTemplateNotice("Subject and body formats saved in this browser.");
   };
@@ -423,6 +423,7 @@ export default function App() {
     window.localStorage.removeItem(SUBJECT_KEY);
     window.localStorage.removeItem(BODY_KEY);
     setConfigSaved(false);
+    setSubjectSaved(false);
     setSubjectFileName("");
     setBodyFileName("");
     setTemplateNotice("Mail formats reset in this browser.");
@@ -705,11 +706,13 @@ export default function App() {
             <div className="field-block">
               <label className="light-field-label" htmlFor="subject-format">Subject Format</label>
               <textarea id="subject-format" className="subject-editor" value={subjectTemplate} onChange={(event) => { setSubjectTemplate(event.target.value); setConfigSaved(false); }} rows={2} placeholder="Enter your email subject format…"/>
-              <div className="subject-date-hint">Use <code>{"{{DATE}}"}</code> to insert today's date automatically (DD-MM-YYYY, India time).</div>
+              <div className="subject-date-hint">Use <code>{"{{CLIENT}}"}</code> for the selected client and <code>{"{{DATE}}"}</code> for today's date (DD-MM-YYYY, India time). If multiple clients are selected, the subject will show <b>MULTIPLE CLIENTS</b>; selecting all shows <b>ALL CLIENTS</b>.</div>
               {subjectFileName && <div className="light-file-name"><FileText size={13}/>{subjectFileName}</div>}
               <div className="field-actions">
+                <button className="light-button light-button-primary light-button-small" onClick={saveSubjectFormat}><Save size={14}/> Save Subject</button>
                 <button className="light-button light-button-secondary light-button-small" onClick={() => subjectFileRef.current?.click()}><Upload size={14}/> Upload subject</button>
-                <input ref={subjectFileRef} className="hidden-file-input" type="file" accept=".txt,text/plain" onChange={(event) => readTemplateFile(event, setSubjectTemplate, setSubjectFileName, "Subject format")}/>
+                {subjectSaved && <span className="format-save-state saved"><CheckCircle2 size={13}/> Subject saved in this browser</span>}
+                <input ref={subjectFileRef} className="hidden-file-input" type="file" accept=".txt,text/plain" onChange={(event) => readTemplateFile(event, (value) => { setSubjectTemplate(value); setSubjectSaved(false); }, setSubjectFileName, "Subject format")}/>
               </div>
             </div>
             <div className="field-block body-field-block">
