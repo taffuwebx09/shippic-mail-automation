@@ -705,7 +705,7 @@ export default function App() {
           <div className="light-panel-content">
             <div className="field-block">
               <label className="light-field-label" htmlFor="subject-format">Subject Format</label>
-              <textarea id="subject-format" className="subject-editor" value={subjectTemplate} onChange={(event) => { setSubjectTemplate(event.target.value); setConfigSaved(false); }} rows={2} placeholder="Enter your email subject format…"/>
+              <textarea id="subject-format" className="subject-editor" value={subjectTemplate} onChange={(event) => { setSubjectTemplate(event.target.value); setSubjectSaved(false); setConfigSaved(false); }} rows={2} placeholder="Enter your email subject format…"/>
               <div className="subject-date-hint">Use <code>{"{{CLIENT}}"}</code> for the selected client and <code>{"{{DATE}}"}</code> for today's date (DD-MM-YYYY, India time). If multiple clients are selected, the subject will show <b>MULTIPLE CLIENTS</b>; selecting all shows <b>ALL CLIENTS</b>.</div>
               {subjectFileName && <div className="light-file-name"><FileText size={13}/>{subjectFileName}</div>}
               <div className="field-actions">
