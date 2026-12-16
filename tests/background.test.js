@@ -358,3 +358,23 @@ test("rejects Gmail draft image payloads that exceed the safe pre-encoding limit
     /exceed the safe Gmail draft limit/
   );
 });
+
+
+test("adds configured default team addresses to the Gmail Cc header", () => {
+  const api = loadBackground();
+  const encoded = api.buildGmailMimeMessage(
+    "Shipment update",
+    "<html><body>Shipment details</body></html>",
+    ["team@example.com", "lead@example.com", "TEAM@example.com"]
+  );
+  const decoded = Buffer.from(encoded, "base64url").toString("utf8");
+  assert.match(decoded, /^Cc: team@example\\.com, lead@example\\.com$/m);
+});
+
+test("rejects invalid default CC addresses before creating a Gmail MIME message", () => {
+  const api = loadBackground();
+  assert.throws(
+    () => api.buildGmailMimeMessage("Shipment update", "<html><body>Update</body></html>", ["team@example.com\\r\\nBcc: hidden@example.com"]),
+    /Invalid default CC email address/
+  );
+});
