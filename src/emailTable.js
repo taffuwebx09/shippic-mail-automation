@@ -1,3 +1,5 @@
+import { normalizeSignatureHtml } from "./signatureHtml.js";
+
 export const SHIPMENT_TABLE_PLACEHOLDER = "{{SHIPMENT_TABLE}}";
 export const SHIPMENT_IMAGES_PLACEHOLDER = "{{SHIPMENT_IMAGES}}";
 
@@ -160,11 +162,10 @@ export function renderEmailBodyHtml(bodyTemplate = "", tableHtml = "", isHtml = 
     body += (body ? "<br><br>" : "") + imagesHtml;
   }
 
-  const signatureText = String(signature ?? "").trim();
-  if (signatureText) {
-    const signatureHtml = escapeHtml(signatureText).replace(/\r\n|\r|\n/g, "<br>");
+  const signatureHtml = normalizeSignatureHtml(signature);
+  if (signatureHtml) {
     body += (body ? "<br><br>" : "") +
-      '<div style="margin-top:14px;color:#46566d;font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:1.5;">' +
+      '<div class="mailpilot-default-signature" style="margin-top:14px;">' +
       signatureHtml + "</div>";
   }
 
