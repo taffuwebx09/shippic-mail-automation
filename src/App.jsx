@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as XLSX from "xlsx";
-import { getClientOptions, filterRowsByClients } from "./clientFilter.js";
+import { getClientOptions, filterRowsByClients, getValidWaybillsForClients } from "./clientFilter.js";
 import {
   SHIPMENT_COLUMNS,
   SHIPMENT_TABLE_PLACEHOLDER,
@@ -123,26 +123,14 @@ export default function App() {
 
   const waybillIndex = selectedWaybillColumn === "" ? -1 : Number(selectedWaybillColumn);
 
-  const mappedRows = useMemo(() => {
-    if (!workbook || waybillIndex < 0) return [];
-    return filteredWorkbookRows.map((cells, index) => {
-      const waybill = cleanCell(cells[waybillIndex]);
-      const client = workbook.clientIndex >= 0 ? String(cells[workbook.clientIndex] ?? "").trim() : "";
-      const email = workbook.emailIndex >= 0 ? String(cells[workbook.emailIndex] ?? "").trim() : "";
-      return { rowNumber: index + 2, waybill, client, email, valid: WAYBILL_PATTERN.test(waybill) };
-    });
-  }, [workbook, waybillIndex]);
-
-  const validWaybills = useMemo(() => {
-    const seen = new Set();
-    return mappedRows.reduce((list, row) => {
-      if (row.valid && !seen.has(row.waybill)) {
-        seen.add(row.waybill);
-        list.push(row.waybill);
-      }
-      return list;
-    }, []);
-  }, [mappedRows]);
+  // Derive the image queue from the same current client-filtered workbook rows
+  // used by the visible table and email shipment table.
+  const validWaybills = useMemo(
+    () => workbook
+      ? getValidWaybillsForClients(workbook.rows, workbook.clientIndex, waybillIndex, selectedClientKeys)
+      : [],
+    [workbook, waybillIndex, selectedClientKeys]
+  );
 
   const foundCount = imageResults.filter((item) => item.status === "Found").length;
   const failedCount = imageResults.filter((item) => ["Not found", "Failed", "Timed out"].includes(item.status)).length;
