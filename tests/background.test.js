@@ -31,6 +31,7 @@ function loadBackground(fetchImpl = async () => { throw new Error("Unexpected fe
       containsWaybill,
       findFollowingImageInSpace,
       hasDifferentWaybill,
+      hasAnyWaybill,
       blobToDataUrl,
       downloadMessageImage,
       lookupShipmentPhoto,
@@ -71,10 +72,12 @@ test("does not treat non-image files as shipment photos", () => {
   assert.equal(api.imageAttachment({ attachment: [file] }), null);
 });
 
-test("matches the exact waybill, not a longer digit string", () => {
+test("matches the exact waybill across Google Chat text fields, not a longer digit string", () => {
   const api = loadBackground();
   assert.equal(api.containsWaybill({ text: "Shipment " + targetWaybill }, targetWaybill), true);
   assert.equal(api.containsWaybill({ text: "Shipment 1" + targetWaybill }, targetWaybill), false);
+  assert.equal(api.containsWaybill({ text: "Photo attached", formattedText: "Shipment " + targetWaybill }, targetWaybill), true);
+  assert.equal(api.hasAnyWaybill({ formattedText: "Next shipment 98765432101234" }), true);
 });
 
 test("finds an image in a later message that repeats the same waybill", async () => {
@@ -215,19 +218,45 @@ test("collects at most two photos when one Chat message has four image attachmen
   assert.equal(images[1].name, "attachment-2");
 });
 
-test("collects two photos across adjacent messages and stops at a different waybill", async () => {
+test("uses only the first unlabelled photo message so a later shipment image cannot be borrowed", async () => {
   const api = loadBackground(async () => ({ ok: true, json: async () => ({ messages: [
-    { name: "photo-one", text: "", attachment: [{ ...uploadedImage, name: "one",
+    { name: "photo-one", createTime: "2026-11-10T01:00:01Z", text: "", attachment: [{ ...uploadedImage, name: "one",
       attachmentDataRef: { resourceName: "spaces/s/messages/m/attachments/one" } }] },
-    { name: "photo-two", text: "", attachment: [{ ...uploadedImage, name: "two",
+    { name: "photo-two", createTime: "2026-11-10T01:00:02Z", text: "", attachment: [{ ...uploadedImage, name: "two",
       attachmentDataRef: { resourceName: "spaces/s/messages/m/attachments/two" } }] },
-    { name: "next-awb", text: "98765432101234", attachment: [{ ...uploadedImage, name: "three" }] }
+    { name: "next-awb", createTime: "2026-11-10T01:00:03Z", text: "98765432101234", attachment: [{ ...uploadedImage, name: "three" }] }
   ] }) }));
   const found = await api.findFollowingImagesInSpace("token", "spaces/s",
     { name: "awb", createTime: "2026-11-10T01:00:00Z" }, targetWaybill);
+  assert.equal(found.length, 1);
+  assert.equal(found[0].name, "one");
+});
+
+test("allows two separate photos only when both belong to the exact same Chat thread", async () => {
+  const threadName = "spaces/s/threads/awb-thread";
+  const api = loadBackground(async () => ({ ok: true, json: async () => ({ messages: [
+    { name: "photo-one", createTime: "2026-11-10T01:00:01Z", thread: { name: threadName }, text: "", attachment: [{ ...uploadedImage, name: "one",
+      attachmentDataRef: { resourceName: "spaces/s/messages/m/attachments/one" } }] },
+    { name: "photo-two", createTime: "2026-11-10T01:00:02Z", thread: { name: threadName }, text: "", attachment: [{ ...uploadedImage, name: "two",
+      attachmentDataRef: { resourceName: "spaces/s/messages/m/attachments/two" } }] },
+    { name: "next-awb", createTime: "2026-11-10T01:00:03Z", text: "98765432101234", attachment: [{ ...uploadedImage, name: "three" }] }
+  ] }) }));
+  const found = await api.findFollowingImagesInSpace("token", "spaces/s",
+    { name: "awb", createTime: "2026-11-10T01:00:00Z", thread: { name: threadName } }, targetWaybill);
   assert.equal(found.length, 2);
   assert.equal(found[0].name, "one");
   assert.equal(found[1].name, "two");
+});
+
+test("does not treat a repeated same-waybill reference as a different-waybill boundary", async () => {
+  const api = loadBackground(async () => ({ ok: true, json: async () => ({ messages: [
+    { name: "repeat-awb", createTime: "2026-11-10T01:00:01Z", text: "Check " + targetWaybill, attachment: [] },
+    { name: "photo", createTime: "2026-11-10T01:00:02Z", text: "", attachment: [uploadedImage] }
+  ] }) }));
+  const found = await api.findFollowingImagesInSpace("token", "spaces/s",
+    { name: "awb", createTime: "2026-11-10T01:00:00Z" }, targetWaybill);
+  assert.equal(found.length, 1);
+  assert.equal(found[0].name, uploadedImage.name);
 });
 
 test("keeps the existing singular image helper backward-compatible", () => {
