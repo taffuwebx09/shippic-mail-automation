@@ -302,13 +302,22 @@ test("builds a Gmail MIME draft with inline photos and CID references", () => {
 test("creates a Gmail draft with CC recipients, verifies them in Gmail and does not send", async () => {
   const requests = [];
   const openedTabs = [];
+  const injectedScripts = [];
   const context = {
     chrome: {
       runtime: { onMessage: { addListener() {} }, lastError: null },
       identity: { getAuthToken: (_options, callback) => callback("test-token") },
-      tabs: { create: async ({ url }) => { openedTabs.push(url); return { id: 7 }; } }
+      tabs: {
+        create: async ({ url }) => { openedTabs.push(url); return { id: 7 }; },
+        get: (_tabId, callback) => callback({ id: 7, status: "complete" }),
+        update: async (_tabId, _properties) => ({ id: 7 }),
+        onUpdated: { addListener() {}, removeListener() {} }
+      },
+      scripting: {
+        executeScript: async (details) => { injectedScripts.push(details); return []; }
+      }
     },
-    URL, Blob, Uint8Array, TextEncoder, btoa,
+    URL, Blob, Uint8Array, TextEncoder, btoa, setTimeout, clearTimeout,
     fetch: async (url, options = {}) => {
       requests.push({ url: String(url), options });
       if (String(url).endsWith("/drafts")) {
@@ -351,8 +360,13 @@ test("creates a Gmail draft with CC recipients, verifies them in Gmail and does 
   assert.match(decodedRaw, /^Cc: <team@example\.com>, <lead@example\.com>$/m);
   assert.equal(requests[1].url, "https://gmail.googleapis.com/gmail/v1/users/me/drafts/draft-123?format=full");
   assert.equal(requests[0].url.includes("/send"), false);
-  assert.equal(openedTabs[0], "https://mail.google.com/mail/u/0/#inbox?compose=message-123");
-  assert.equal(draft.url, openedTabs[0]);
+  assert.equal(openedTabs[0], "https://mail.google.com/mail/u/0/#drafts");
+  assert.equal(injectedScripts.length, 1);
+  assert.equal(injectedScripts[0].target.tabId, 7);
+  assert.equal(injectedScripts[0].args[0], "draft-123");
+  assert.match(String(injectedScripts[0].func), /window\.location\.hash/);
+  assert.equal(draft.url, "https://mail.google.com/mail/u/0/#drafts/draft-123");
+  assert.equal(draft.composerOpened, true);
 });
 
 test("rejects drafts with unresolved shipment placeholders", async () => {
