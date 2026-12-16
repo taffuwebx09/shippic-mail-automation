@@ -378,3 +378,165 @@ button,input,textarea,select{font:inherit}
   .light-dashboard .dock-helper-row .draft-manual-send-note,
   .light-dashboard .dock-helper-row .draft-readiness-note{flex:1 1 auto;width:100%}
 }
+
+
+/* MailPilot compact identity: the icon must never grow beyond the header slot */
+.light-dashboard .ship-header{min-width:0}
+.light-dashboard .ship-brand{
+  display:flex;align-items:center;gap:10px;
+  flex:0 0 auto;min-width:0;white-space:nowrap;
+}
+.light-dashboard .ship-brand-mark{
+  display:flex!important;align-items:center;justify-content:center;
+  width:42px!important;height:42px!important;
+  min-width:42px!important;min-height:42px!important;
+  max-width:42px!important;max-height:42px!important;
+  flex:0 0 42px!important;overflow:hidden!important;
+  padding:0!important;border-radius:11px!important;
+  background:transparent!important;box-shadow:none!important;
+}
+.light-dashboard .ship-brand-mark img{
+  display:block!important;
+  width:42px!important;height:42px!important;
+  min-width:42px!important;min-height:42px!important;
+  max-width:42px!important;max-height:42px!important;
+  object-fit:contain!important;flex:0 0 42px!important;
+}
+.light-dashboard .ship-brand-copy{display:block!important;min-width:0!important;flex:0 0 auto!important}
+.light-dashboard .ship-brand-copy b{
+  display:block;margin:0;color:#14213a;
+  font:800 23px/1 Manrope,Arial,sans-serif;
+  letter-spacing:-.6px;white-space:nowrap;
+}
+.light-dashboard .ship-brand-copy small{display:none!important}
+
+/* Match reference #3: a compact one-row status dock with one primary action */
+.light-dashboard .action-dock{
+  position:sticky;bottom:8px;z-index:15;
+  display:grid!important;
+  grid-template-columns:
+    minmax(165px,1.25fr)
+    minmax(105px,.85fr)
+    minmax(115px,.9fr)
+    minmax(135px,1fr)
+    minmax(160px,1.15fr)
+    minmax(205px,1.35fr);
+  align-items:center;gap:10px;
+  width:100%;min-width:0;
+  margin:14px 0 0;padding:10px 14px;
+  border:1px solid #d8e3f0;border-radius:13px;
+  background:rgba(255,255,255,.98);
+  box-shadow:0 5px 20px rgba(29,59,99,.10);
+  backdrop-filter:blur(12px);
+}
+.light-dashboard .dock-upload,
+.light-dashboard .dock-metric,
+.light-dashboard .dock-status,
+.light-dashboard .dock-actions{
+  display:flex;align-items:center;min-width:0;width:100%;margin:0;
+}
+.light-dashboard .dock-upload{gap:9px}
+.light-dashboard .dock-upload-button{
+  width:40px;height:40px;min-width:40px;flex:0 0 40px;
+  display:grid;place-items:center;
+  border:1px solid #cbd9e9;border-radius:10px;
+  background:#f5f9ff;color:#267bd3;cursor:pointer;
+}
+.light-dashboard .dock-upload>div,
+.light-dashboard .dock-metric>div{
+  display:flex;flex-direction:column;gap:3px;min-width:0;
+}
+.light-dashboard .dock-upload b{color:#293d58;font-size:11px;white-space:nowrap}
+.light-dashboard .dock-upload small,
+.light-dashboard .dock-metric small{
+  color:#8291a5;font-size:9px;white-space:nowrap;
+}
+.light-dashboard .dock-metric{
+  gap:8px;min-width:0;padding-left:12px;
+  border-left:1px solid #e4ebf3;
+}
+.light-dashboard .dock-metric-icon{
+  width:36px;height:36px;min-width:36px;flex:0 0 36px;
+  display:grid;place-items:center;border-radius:10px;
+}
+.light-dashboard .dock-metric-icon.metric-green{background:#e9f9ef;color:#16914e}
+.light-dashboard .dock-metric-icon.metric-purple{background:#f1edff;color:#7251c8}
+.light-dashboard .dock-metric-icon.metric-blue{background:#e8f3ff;color:#1675dd}
+.light-dashboard .dock-metric b{color:#1d2e46;font:800 18px/1 Manrope,sans-serif}
+.light-dashboard .dock-image-copy{gap:2px!important}
+.light-dashboard .dock-fetch-link{
+  display:inline-flex;align-items:center;gap:4px;
+  width:max-content;max-width:100%;padding:0;margin-top:1px;
+  border:0;background:transparent;color:#2875c7;
+  font-size:9px;font-weight:700;line-height:1.25;
+  white-space:nowrap;cursor:pointer;
+}
+.light-dashboard .dock-fetch-link:hover:not(:disabled){color:#0d55a5;text-decoration:underline}
+.light-dashboard .dock-fetch-link:disabled{color:#aab4c2;cursor:not-allowed}
+.light-dashboard .dock-fetch-stop{color:#b43e4c}
+.light-dashboard .dock-status{
+  display:flex;flex-direction:column;align-items:flex-start;
+  justify-content:center;gap:3px;min-width:0;
+  padding-left:14px;border-left:1px solid #e4ebf3;
+}
+.light-dashboard .dock-status b{
+  display:flex;align-items:center;gap:6px;
+  color:#16834e;font-size:10px;line-height:1.3;
+}
+.light-dashboard .dock-status small{
+  display:block;max-width:100%;overflow:hidden;
+  color:#8291a5;font-size:9px;line-height:1.25;
+  white-space:nowrap;text-overflow:ellipsis;
+}
+.light-dashboard .dock-status-dot{
+  display:inline-block;width:8px;height:8px;min-width:8px;
+  border-radius:50%;background:#c79b4e;
+}
+.light-dashboard .dock-status-dot.done{background:#22a05a}
+.light-dashboard .dock-status-dot.running{background:#2685e9;animation:ship-pulse 1.1s infinite}
+.light-dashboard .dock-actions{justify-content:flex-end}
+.light-dashboard .dock-generate-button{
+  display:flex;align-items:center;justify-content:center;gap:10px;
+  width:100%;min-width:0;height:46px;min-height:46px;
+  padding:0 16px;border-radius:10px;
+  background:#1479e8;border:1px solid #1479e8;
+  color:#fff;font-size:12px;font-weight:800;
+  box-shadow:0 3px 9px #1479e82a;
+}
+.light-dashboard .dock-generate-button:hover:not(:disabled){background:#0968d3}
+.light-dashboard .dock-generate-button:disabled{opacity:.48;box-shadow:none;cursor:not-allowed}
+.light-dashboard .dock-generate-button span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.light-dashboard .dock-generate-button svg:last-child{margin-left:auto;opacity:.9}
+.light-dashboard .coming-soon{display:none!important}
+
+@media(max-width:1250px){
+  .light-dashboard .action-dock{
+    grid-template-columns:minmax(160px,1.2fr) repeat(2,minmax(110px,.9fr)) minmax(140px,1fr) minmax(180px,1.2fr);
+  }
+  .light-dashboard .dock-upload{grid-column:1}
+  .light-dashboard .dock-total{grid-column:2}
+  .light-dashboard .dock-valid{grid-column:3}
+  .light-dashboard .dock-images{grid-column:4}
+  .light-dashboard .dock-status{grid-column:1/3;grid-row:2}
+  .light-dashboard .dock-actions{grid-column:3/6;grid-row:2}
+}
+@media(max-width:900px){
+  .light-dashboard .action-dock{
+    position:static;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;
+  }
+  .light-dashboard .dock-upload{grid-column:1/-1}
+  .light-dashboard .dock-total,.light-dashboard .dock-valid,.light-dashboard .dock-images{grid-column:auto}
+  .light-dashboard .dock-status{grid-column:1/2;grid-row:auto}
+  .light-dashboard .dock-actions{grid-column:2/-1;grid-row:auto}
+}
+@media(max-width:620px){
+  .light-dashboard .action-dock{grid-template-columns:repeat(2,minmax(0,1fr));padding:11px}
+  .light-dashboard .dock-upload{grid-column:1/-1}
+  .light-dashboard .dock-total,.light-dashboard .dock-valid,.light-dashboard .dock-images{grid-column:auto}
+  .light-dashboard .dock-status{grid-column:1/-1}
+  .light-dashboard .dock-actions{grid-column:1/-1}
+  .light-dashboard .dock-generate-button{height:44px;min-height:44px}
+  .light-dashboard .ship-brand-mark,
+  .light-dashboard .ship-brand-mark img{width:38px!important;height:38px!important;min-width:38px!important;max-width:38px!important;min-height:38px!important;max-height:38px!important;flex-basis:38px!important}
+  .light-dashboard .ship-brand-copy b{font-size:20px}
+}

@@ -162,6 +162,8 @@ export default function App() {
 
   const processingFinished = !batchRunning && imageResults.length > 0 && completedCount >= imageResults.length;
   const progressPercent = imageResults.length ? Math.round((completedCount / imageResults.length) * 100) : 0;
+  const draftReady = draftDisabledReasons.length === 0 && !draftCreating;
+  const nextDraftRequirement = draftDisabledReasons[0] || "";
   const draftDisabledReasons = [
     !connected ? "Connect or reload the MailPilot Chrome extension" : "",
     !workbook ? "Upload the client workbook" : "",
@@ -488,7 +490,7 @@ export default function App() {
   return <div className="app-shell lookup-app dashboard-app light-dashboard" id="dashboard">
     <header className="ship-header">
       <a className="ship-brand" href="#dashboard" aria-label="MailPilot Dashboard">
-        <span className="ship-brand-mark"><img src="/mailpilot-icon.png" alt="" /></span>
+        <span className="ship-brand-mark"><img src="/mailpilot-icon.png" alt="" width="42" height="42" /></span>
         <span className="ship-brand-copy"><b>MailPilot</b></span>
       </a>
       <nav className="ship-nav" aria-label="Main navigation">
@@ -649,28 +651,55 @@ export default function App() {
         </div>
       </section>
 
-      <section className="action-dock" aria-label="Workbook and image processing actions">
+      <section className="action-dock" aria-label="Workbook and email generation actions">
         <div className="dock-upload">
-          <button className="dock-upload-button" onClick={() => excelFileRef.current?.click()}><Upload size={18}/></button>
+          <button className="dock-upload-button" onClick={() => excelFileRef.current?.click()} aria-label="Upload or change workbook"><Upload size={18}/></button>
           <div><b>{workbook ? "Change Workbook" : "Upload Workbook"}</b><small>Excel (.xlsx, .xls, .csv)</small></div>
         </div>
-        <div className="dock-metric"><span className="dock-metric-icon metric-green"><CheckCircle2 size={19}/></span><div><b>{workbook ? workbook.rows.length.toLocaleString() : "—"}</b><small>Total Shipments</small></div></div>
-        <div className="dock-metric"><span className="dock-metric-icon metric-purple"><Check size={19}/></span><div><b>{workbook ? validWaybills.length.toLocaleString() : "—"}</b><small>Valid Waybills</small></div></div>
-        <div className="dock-metric"><span className="dock-metric-icon metric-blue"><ImageIcon size={19}/></span><div><b>{workbook ? foundImageCount.toLocaleString() : "—"}</b><small>Images Fetched</small></div></div>
+        <div className="dock-metric dock-total">
+          <span className="dock-metric-icon metric-green"><CheckCircle2 size={19}/></span>
+          <div><b>{workbook ? workbook.rows.length.toLocaleString() : "—"}</b><small>Total Shipments</small></div>
+        </div>
+        <div className="dock-metric dock-valid">
+          <span className="dock-metric-icon metric-purple"><Check size={19}/></span>
+          <div><b>{workbook ? validWaybills.length.toLocaleString() : "—"}</b><small>Valid Waybills</small></div>
+        </div>
+        <div className="dock-metric dock-images">
+          <span className="dock-metric-icon metric-blue"><ImageIcon size={19}/></span>
+          <div className="dock-image-copy">
+            <b>{workbook ? foundImageCount.toLocaleString() : "—"}</b>
+            <small>Images Fetched</small>
+            {batchRunning
+              ? <button className="dock-fetch-link dock-fetch-stop" onClick={stopImageProcessing}><Square size={10}/> Stop Fetch</button>
+              : <button className="dock-fetch-link" onClick={startImageProcessing} disabled={!connected || !workbook || validWaybills.length === 0}>
+                  <RefreshCw size={10}/> {processingFinished ? "Fetch Again" : "Fetch Images"}
+                </button>}
+          </div>
+        </div>
         <div className="dock-status">
-          {batchRunning ? <><span className="dock-status-dot running"/><b>Fetching {progressPercent}%</b><small>{activeWaybill}</small></> :
-            processingFinished ? <><span className="dock-status-dot done"/><b>Image Fetch Complete</b><small>{completedCount}/{imageResults.length} Waybills checked</small></> :
-            connected ? <><span className="dock-status-dot done"/><b>Extension Ready</b><small>Ready to fetch images</small></> :
-            <><span className="dock-status-dot waiting"/><b>Extension Required</b><small>Connect MailPilot extension</small></>}
+          {batchRunning ? <>
+            <span className="dock-status-dot running"/>
+            <b>Fetching {progressPercent}%</b>
+            <small>{activeWaybill || "Processing Waybills"}</small>
+          </> : draftReady ? <>
+            <span className="dock-status-dot done"/>
+            <b>Ready to Draft</b>
+            <small>Gmail draft · Manual send</small>
+          </> : <>
+            <span className="dock-status-dot waiting"/>
+            <b>{!connected ? "Extension Not Connected" : "Setup Required"}</b>
+            <small>{nextDraftRequirement || "Complete email setup"}</small>
+          </>}
         </div>
         <div className="dock-actions">
-          {batchRunning ? <button className="light-button light-button-danger" onClick={stopImageProcessing}><Square size={15}/> Stop Fetch</button> :
-            <button className="light-button light-button-primary" onClick={startImageProcessing} disabled={!connected || !workbook || validWaybills.length === 0}><Play size={15}/> {processingFinished ? "Fetch Again" : "Fetch Images"}</button>}
-          <button className="light-button light-button-generate" onClick={generateGmailDraft} disabled={draftCreating || !connected || !workbook || !processingFinished || foundImageCount === 0 || !subjectTemplate.trim() || !bodyTemplate.trim()} title="Create a Gmail draft. You will add the recipient and press Send yourself.">{draftCreating ? <><RefreshCw size={16} className="spin-icon"/> Creating Draft…</> : <><Send size={16}/> Generate Email Draft</>}</button>
-        </div>
-        <div className="dock-helper-row">
-          <span className="draft-manual-send-note">Opens Gmail Draft · You click Send manually</span>
-          {draftDisabledReasons.length > 0 && <span className="draft-readiness-note">To enable Generate Email Draft: {draftDisabledReasons.join(" · ")}.</span>}
+          <button
+            className="light-button light-button-generate dock-generate-button"
+            onClick={generateGmailDraft}
+            disabled={!draftReady}
+            title={draftReady ? "Create a Gmail draft. Review it and click Send manually." : "Next step: " + (nextDraftRequirement || "Complete the required setup.")}
+          >
+            {draftCreating ? <><RefreshCw size={17} className="spin-icon"/> Creating Draft…</> : <><Send size={17}/><span>Generate Email</span><ChevronDown size={16}/></>}
+          </button>
         </div>
       </section>
 

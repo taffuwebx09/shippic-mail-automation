@@ -129,3 +129,12 @@ The dashboard now uses a light, blue-accented workspace layout:
 - The dashboard action dock now uses a responsive grid at desktop widths so readiness messages no longer compress into a narrow vertical column.
 - The MailPilot envelope mark is served as `/mailpilot-icon.png` and is also registered as the Chrome extension icon for toolbar and extension surfaces.
 - Extension version: `0.3.3`. The existing manifest public key, OAuth client ID and scopes remain unchanged.
+
+
+## MailPilot bottom dock polish
+
+- The action dock follows the compact reference layout: workbook upload, shipment count, valid Waybills, image count with a small Fetch/Retry action, readiness status and one primary Generate Email button.
+- The email button still creates an unsent Gmail draft; the user reviews and sends manually.
+- The previous two-large-button layout and separate multi-line readiness area were removed to keep the dock compact.
+- Header logo is constrained to a fixed 42px square so it cannot overlap the MailPilot wordmark.
+- Extension version is 0.3.4. The stable public key and OAuth client remain unchanged.
