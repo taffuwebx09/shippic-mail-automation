@@ -68,10 +68,21 @@ window.addEventListener("message", (event) => {
       if (chrome.runtime.lastError) {
         window.postMessage({ source: "shippic-extension", type: "SEARCH_ERROR", message: "Extension connection failed: " + chrome.runtime.lastError.message + ". Reload this website tab after reloading the extension." }, window.location.origin);
       } else if (response?.result?.imageDataUrl) {
+        const requestedWaybill = String(data.waybill || "").trim();
+        const matchedWaybill = String(response.result.waybill || "").trim();
+        if (!requestedWaybill || matchedWaybill !== requestedWaybill) {
+          window.postMessage({
+            source: "shippic-extension",
+            type: "SEARCH_ERROR",
+            waybill: requestedWaybill,
+            message: "Image lookup identity check failed. No photo was attached because the returned Waybill did not match the requested Waybill."
+          }, window.location.origin);
+          return;
+        }
         window.postMessage({
           source: "shippic-extension",
           type: "SEARCH_RESULT",
-          waybill: data.waybill,
+          waybill: matchedWaybill,
           imageDataUrls: response.result.imageDataUrls || (response.result.imageDataUrl ? [response.result.imageDataUrl] : []),
           imageDataUrl: response.result.imageDataUrl,
           message: response.result.message,
