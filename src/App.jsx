@@ -92,6 +92,7 @@ export default function App() {
   const [previewMode, setPreviewMode] = useState("full");
   const [draftCreating, setDraftCreating] = useState(false);
   const [draftUrl, setDraftUrl] = useState("");
+  const [draftId, setDraftId] = useState("");
   const [draftSubject, setDraftSubject] = useState("");
 
   const [defaultSignature, setDefaultSignature] = useState(() => window.localStorage.getItem(SIGNATURE_KEY) || "");
@@ -287,6 +288,7 @@ export default function App() {
       if (data.type === "GMAIL_DRAFT_CREATED") {
         setDraftCreating(false);
         setDraftUrl(data.draft?.url || "");
+        setDraftId(data.draft?.id || "");
         setDraftSubject(data.draft?.subject || "");
         const ccCount = Array.isArray(data.draft?.ccRecipients) ? data.draft.ccRecipients.length : 0;
         const ccMessage = ccCount === 0
@@ -296,7 +298,18 @@ export default function App() {
             : data.draft?.ccVerified === false
               ? " Warning: Gmail did not retain the configured CC recipients. Check the CC row before sending."
               : " " + ccCount + " CC recipient(s) were added; Gmail could not verify them.";
-        setNotice({ kind: data.draft?.ccVerified === false ? "error" : "success", text: "Gmail draft created." + ccMessage + " Add the main recipient, review the email and photos, then press Send manually." });
+        const composerMessage = data.draft?.composerOpened === false
+          ? " Gmail opened Drafts as a fallback; open the saved draft there."
+          : " The created email was opened in Gmail's compose window.";
+        setNotice({ kind: data.draft?.ccVerified === false || data.draft?.composerOpened === false ? "error" : "success", text: "Gmail draft created." + ccMessage + composerMessage + " Add the main recipient, review the email and photos, then press Send manually." });
+        return;
+      }
+      if (data.type === "GMAIL_DRAFT_OPENED") {
+        setNotice({ kind: "success", text: "The selected Gmail draft was opened in the compose window." });
+        return;
+      }
+      if (data.type === "GMAIL_DRAFT_OPEN_ERROR") {
+        setNotice({ kind: "error", text: data.message || "Could not open the Gmail draft compose window." });
         return;
       }
       if (data.type === "GMAIL_DRAFT_ERROR") {
@@ -331,6 +344,16 @@ export default function App() {
     };
   }, []);
 
+  const openDraftInGmail = (event) => {
+    event.preventDefault();
+    if (!draftId) return;
+    window.postMessage({
+      source: "shippic-web",
+      type: "OPEN_GMAIL_DRAFT",
+      draftId
+    }, window.location.origin);
+  };
+
   const generateGmailDraft = () => {
     if (!connected) {
       setNotice({ kind: "error", text: "MailPilot extension is not connected. Reload the extension and refresh this dashboard." });
@@ -364,6 +387,7 @@ export default function App() {
     const htmlBody = renderEmailBodyHtml(bodyTemplate, shipmentTableHtml, isHtml, shipmentImagesHtml, defaultSignature);
     setDraftCreating(true);
     setDraftUrl("");
+    setDraftId("");
     setDraftSubject(subject);
     setNotice({ kind: "info", text: "Creating your Gmail draft with the shipment table and " + foundImageCount + " inline photos. Nothing will be sent automatically." });
     window.postMessage({
@@ -488,6 +512,7 @@ export default function App() {
     setImageResults([]);
     setCompletedCount(0);
     setDraftUrl("");
+    setDraftId("");
     setDraftSubject("");
     setNotice({
       kind: "info",
@@ -933,7 +958,7 @@ export default function App() {
       </section>
 
       {notice.text && <div className={"light-global-notice " + notice.kind} role="status"><Sparkles size={15}/><span>{notice.text}</span></div>}
-      {draftUrl && <div className="draft-created-banner"><Mail size={16}/><span><b>Gmail draft ready:</b> {draftSubject}</span><a href={draftUrl} target="_blank" rel="noreferrer">Open Draft in Gmail <ExternalLink size={13}/></a></div>}
+      {draftUrl && <div className="draft-created-banner"><Mail size={16}/><span><b>Gmail draft ready:</b> {draftSubject}</span><a href={draftUrl} onClick={openDraftInGmail}>Open Draft in Gmail <ExternalLink size={13}/></a></div>}
       {!connected && <div className="light-extension-note"><Puzzle size={17}/><span><b>Chrome Extension required.</b> Load the stable MailPilot extension in Chrome and refresh this dashboard to enable Google Chat image fetching.</span><a href="https://github.com/taffuwebx09/shippic-mail-automation/tree/main/extension" target="_blank" rel="noreferrer">Extension source <ExternalLink size={13}/></a></div>}
     </main>
     )}
