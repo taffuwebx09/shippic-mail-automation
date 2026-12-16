@@ -113,3 +113,27 @@ test("locks each WPS table column to its own explicit width", () => {
   assert.match(html, /overflow-wrap:anywhere/);
   assert.match(html, /white-space:nowrap;overflow-wrap:normal/);
 });
+
+
+test("applies user-selected shipment table header background and text colors", () => {
+  const mapping = detectShipmentColumnMapping(["Waybill", "Client"]);
+  const html = buildShipmentTableHtml([["123456789012", "Client A"]], mapping, {
+    background: "#193b63",
+    text: "#ffffff"
+  });
+  assert.match(html, /background-color:#193b63/);
+  assert.match(html, /color:#ffffff/);
+});
+
+test("appends the default email signature after shipment content and escapes it", () => {
+  const rendered = renderEmailBodyHtml(
+    "Hi Team,\\n{{SHIPMENT_TABLE}}\\n{{SHIPMENT_IMAGES}}",
+    "<table>rows</table>",
+    false,
+    "<img alt='shipment photo'>",
+    "Regards,\\nTaffu <Operations>"
+  );
+  assert.ok(rendered.indexOf("<img") < rendered.indexOf("Regards,"));
+  assert.ok(rendered.includes("Taffu &lt;Operations&gt;"));
+  assert.equal(rendered.includes("<Operations>"), false);
+});
