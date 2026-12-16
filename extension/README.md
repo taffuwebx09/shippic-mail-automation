@@ -29,3 +29,8 @@ The extension caches the SHIP PIC3 space resource name in Chrome local extension
 ## Multiple photos per waybill
 
 The extension returns up to two downloadable image attachments for a valid waybill match. It can collect both attachments from one Chat message or from adjacent messages before the next different waybill. Additional images are ignored, and the response retains the original `imageDataUrl` field for compatibility alongside the new `imageDataUrls` array.
+
+
+## MailPilot icon
+
+The manifest provides the MailPilot envelope icon for Chrome extension surfaces. Update the existing unpacked extension folder and click Reload in `chrome://extensions`; do not remove and reinstall the extension, because the stable public key is retained.

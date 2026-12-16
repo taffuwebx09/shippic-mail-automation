@@ -488,7 +488,7 @@ export default function App() {
   return <div className="app-shell lookup-app dashboard-app light-dashboard" id="dashboard">
     <header className="ship-header">
       <a className="ship-brand" href="#dashboard" aria-label="MailPilot Dashboard">
-        <span className="ship-brand-mark"><img src="/favicon.svg" alt="" /></span>
+        <span className="ship-brand-mark"><img src="/mailpilot-icon.png" alt="" /></span>
         <span className="ship-brand-copy"><b>MailPilot</b></span>
       </a>
       <nav className="ship-nav" aria-label="Main navigation">

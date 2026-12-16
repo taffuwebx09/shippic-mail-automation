@@ -122,3 +122,10 @@ The dashboard now uses a light, blue-accented workspace layout:
 - The extension opens the created draft in Gmail. The project does not call Gmail `messages.send` or `drafts.send`; the user must review and click Send manually.
 - Gmail API must be enabled and the `https://www.googleapis.com/auth/gmail.compose` scope added to Google Auth Platform → Data Access. The same scope is listed in the extension manifest.
 - The extension version is 0.3.1. After updating/reloading it, the user must re-authorize the added Gmail scope.
+
+
+## MailPilot icon and action dock fix
+
+- The dashboard action dock now uses a responsive grid at desktop widths so readiness messages no longer compress into a narrow vertical column.
+- The MailPilot envelope mark is served as `/mailpilot-icon.png` and is also registered as the Chrome extension icon for toolbar and extension surfaces.
+- Extension version: `0.3.3`. The existing manifest public key, OAuth client ID and scopes remain unchanged.

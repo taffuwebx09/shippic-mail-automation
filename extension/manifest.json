@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "MailPilot",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "description": "Prepare Gmail drafts with shipment tables and inline photos fetched from SHIP PIC3.",
   "permissions": [
     "tabs",
@@ -41,5 +41,20 @@
       "https://www.googleapis.com/auth/gmail.compose"
     ]
   },
-  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAtYUOOacVNFJyGzpiovmxHr26GC1H0orKCJnGbplJARwRH6A4N0U6ZsRQe3S6nwumVMB4rHP3Qdj9Lwneur/pMqcEAZLX4oN1NpVdYHK+eCrE0+7jROsWxAbYcrdu+zD1oP2r/D9+kYsoViU6yt++KWvp+VP40TMdhrqC44HljGYWBGzC+bdzA2fil74uPRU25XsXZr2uTTluRSHvN4yJjkZC2dIxk6zQXd6vA4unNv9qvt51RBxnMzsIbLLDpS0IGn5ZoTdAsq6AKZPUJUJaLlCQYhpIJ3Vo5mIq8RJBRfYzpLDZLC4hHHiUy26+dPAt4CdUN8EC62N12d30AqcYVwIDAQAB"
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAtYUOOacVNFJyGzpiovmxHr26GC1H0orKCJnGbplJARwRH6A4N0U6ZsRQe3S6nwumVMB4rHP3Qdj9Lwneur/pMqcEAZLX4oN1NpVdYHK+eCrE0+7jROsWxAbYcrdu+zD1oP2r/D9+kYsoViU6yt++KWvp+VP40TMdhrqC44HljGYWBGzC+bdzA2fil74uPRU25XsXZr2uTTluRSHvN4yJjkZC2dIxk6zQXd6vA4unNv9qvt51RBxnMzsIbLLDpS0IGn5ZoTdAsq6AKZPUJUJaLlCQYhpIJ3Vo5mIq8RJBRfYzpLDZLC4hHHiUy26+dPAt4CdUN8EC62N12d30AqcYVwIDAQAB",
+  "icons": {
+    "16": "icons/mailpilot-icon.png",
+    "32": "icons/mailpilot-icon.png",
+    "48": "icons/mailpilot-icon.png",
+    "128": "icons/mailpilot-icon.png"
+  },
+  "action": {
+    "default_title": "MailPilot",
+    "default_icon": {
+      "16": "icons/mailpilot-icon.png",
+      "32": "icons/mailpilot-icon.png",
+      "48": "icons/mailpilot-icon.png",
+      "128": "icons/mailpilot-icon.png"
+    }
+  }
 }

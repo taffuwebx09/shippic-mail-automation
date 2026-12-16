@@ -222,3 +222,92 @@ button,input,textarea,select{font:inherit}
   overflow-wrap:anywhere;
 }
 @media(max-width:900px){.light-dashboard .draft-readiness-note{text-align:center}}
+
+
+/* MailPilot: keep the bottom action dock balanced at wide and medium widths */
+.light-dashboard .action-dock{
+  display:grid;
+  grid-template-columns:
+    minmax(165px,1.05fr)
+    repeat(3,minmax(100px,.68fr))
+    minmax(140px,.9fr)
+    minmax(320px,1.9fr);
+  align-items:center;
+  gap:10px 12px;
+  min-width:0;
+  width:100%;
+}
+.light-dashboard .dock-upload,
+.light-dashboard .dock-metric,
+.light-dashboard .dock-status{
+  min-width:0;
+  width:100%;
+}
+.light-dashboard .dock-upload{gap:9px}
+.light-dashboard .dock-upload>div,
+.light-dashboard .dock-metric>div{min-width:0}
+.light-dashboard .dock-metric{padding-left:12px}
+.light-dashboard .dock-status{padding-left:12px}
+.light-dashboard .dock-actions{
+  display:grid;
+  grid-template-columns:minmax(0,1fr) minmax(0,1.22fr);
+  align-items:center;
+  justify-content:stretch;
+  gap:6px 8px;
+  width:100%;
+  min-width:0;
+  max-width:none;
+  margin:0;
+}
+.light-dashboard .dock-actions .light-button{
+  width:100%;
+  min-width:0;
+  padding-inline:9px;
+  font-size:10px;
+}
+.light-dashboard .draft-manual-send-note,
+.light-dashboard .draft-readiness-note{
+  grid-column:1 / -1;
+  width:100%;
+  min-width:0;
+  max-width:none;
+  flex-basis:auto;
+  margin:0;
+  text-align:center;
+  white-space:normal;
+  overflow-wrap:anywhere;
+  line-height:1.35;
+}
+.light-dashboard .draft-manual-send-note{grid-row:auto}
+.light-dashboard .draft-readiness-note{
+  color:#946316;
+  font-size:9px;
+}
+@media(max-width:1320px){
+  .light-dashboard .action-dock{
+    display:flex;
+    flex-wrap:wrap;
+    align-items:center;
+    gap:10px 12px;
+  }
+  .light-dashboard .dock-upload{flex:1 1 170px;width:auto}
+  .light-dashboard .dock-metric{flex:1 1 105px;width:auto}
+  .light-dashboard .dock-status{flex:1 1 140px;width:auto}
+  .light-dashboard .dock-actions{
+    flex:1 1 100%;
+    display:grid;
+    grid-template-columns:minmax(150px,1fr) minmax(180px,1.2fr);
+    width:100%;
+    max-width:560px;
+    margin-left:auto;
+  }
+}
+@media(max-width:900px){
+  .light-dashboard .action-dock{display:flex;flex-wrap:wrap}
+  .light-dashboard .dock-actions{flex:1 1 100%;width:100%;max-width:none;margin:0}
+}
+@media(max-width:620px){
+  .light-dashboard .dock-actions{grid-template-columns:1fr}
+  .light-dashboard .draft-manual-send-note,
+  .light-dashboard .draft-readiness-note{grid-column:1}
+}
