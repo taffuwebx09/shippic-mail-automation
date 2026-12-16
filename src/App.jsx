@@ -15,14 +15,34 @@ import {
   Package, ShieldCheck, Puzzle, ExternalLink, Sparkles, Mail, FileText,
   Upload, FileSpreadsheet, Save, Play, Square, CheckCircle2, AlertCircle,
   Search, Image as ImageIcon, RefreshCw, X, ChevronDown, Copy, Table,
-  Filter, RotateCcw, Eye, Users, Check, Send, PanelTop, Rows3
+  Filter, RotateCcw, Eye, Users, Check, Send, PanelTop, Rows3, Settings as SettingsIcon
 } from "lucide-react";
 import "./lookup.css";
 
 const CHAT_URL = "https://chat.google.com/app/chat/AAAA88R6rOc";
 const SUBJECT_KEY = "shippic_subject_format_v1";
 const BODY_KEY = "shippic_body_format_v1";
+const SIGNATURE_KEY = "mailpilot_default_signature_v1";
+const DEFAULT_CC_KEY = "mailpilot_default_cc_v1";
+const HEADER_BG_KEY = "mailpilot_table_header_bg_v1";
+const HEADER_TEXT_KEY = "mailpilot_table_header_text_v1";
+const DEFAULT_HEADER_BG = "#c6d9f1";
+const DEFAULT_HEADER_TEXT = "#111111";
 const WAYBILL_PATTERN = /^\d{8,25}$/;
+
+function parseCcRecipients(value) {
+  const entries = String(value ?? "").split(/[\n,;]+/).map((item) => item.trim()).filter(Boolean);
+  const recipients = [];
+  const invalid = [];
+  for (const email of entries) {
+    if (!/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(email)) {
+      invalid.push(email);
+    } else if (!recipients.some((existing) => existing.toLowerCase() === email.toLowerCase())) {
+      recipients.push(email);
+    }
+  }
+  return { recipients, invalid };
+}
 
 function formatIndiaDate(date = new Date()) {
   const parts = new Intl.DateTimeFormat("en-GB", {
@@ -88,6 +108,13 @@ export default function App() {
   const [draftUrl, setDraftUrl] = useState("");
   const [draftSubject, setDraftSubject] = useState("");
 
+  const [defaultSignature, setDefaultSignature] = useState(() => window.localStorage.getItem(SIGNATURE_KEY) || "");
+  const [defaultCcText, setDefaultCcText] = useState(() => window.localStorage.getItem(DEFAULT_CC_KEY) || "");
+  const [headerBackgroundColor, setHeaderBackgroundColor] = useState(() => window.localStorage.getItem(HEADER_BG_KEY) || DEFAULT_HEADER_BG);
+  const [headerTextColor, setHeaderTextColor] = useState(() => window.localStorage.getItem(HEADER_TEXT_KEY) || DEFAULT_HEADER_TEXT);
+  const [settingsSaved, setSettingsSaved] = useState(true);
+  const [settingsNotice, setSettingsNotice] = useState("");
+
   const subjectFileRef = useRef(null);
   const bodyFileRef = useRef(null);
   const bodyTextareaRef = useRef(null);
@@ -136,8 +163,13 @@ export default function App() {
   const failedCount = imageResults.filter((item) => ["Not found", "Failed", "Timed out"].includes(item.status)).length;
 
   const shipmentTableHtml = useMemo(
-    () => workbook ? buildShipmentTableHtml(filteredWorkbookRows, fieldMapping) : "",
-    [workbook, filteredWorkbookRows, fieldMapping]
+    () => workbook
+      ? buildShipmentTableHtml(filteredWorkbookRows, fieldMapping, {
+          background: headerBackgroundColor,
+          text: headerTextColor
+        })
+      : "",
+    [workbook, filteredWorkbookRows, fieldMapping, headerBackgroundColor, headerTextColor]
   );
   const shipmentTableText = useMemo(
     () => workbook ? buildShipmentTablePlainText(filteredWorkbookRows, fieldMapping) : "",
@@ -155,8 +187,8 @@ export default function App() {
     if (previewMode === "images") return renderEmailBodyHtml(SHIPMENT_IMAGES_PLACEHOLDER, "", true, shipmentImagesHtml);
     const isHtml = /\.(html?|xhtml)$/i.test(bodyFileName) ||
       /<(?:html|body|p|div|br|table|span|strong|b|h[1-6])(?:\s|>|\/)/i.test(bodyTemplate);
-    return renderEmailBodyHtml(bodyTemplate, shipmentTableHtml, isHtml, shipmentImagesHtml);
-  }, [previewMode, bodyTemplate, bodyFileName, shipmentTableHtml, shipmentImagesHtml]);
+    return renderEmailBodyHtml(bodyTemplate, shipmentTableHtml, isHtml, shipmentImagesHtml, defaultSignature);
+  }, [previewMode, bodyTemplate, bodyFileName, shipmentTableHtml, shipmentImagesHtml, defaultSignature]);
 
   const visibleWorkbookRows = useMemo(() => {
     if (!workbook) return [];
@@ -319,11 +351,16 @@ export default function App() {
       setNotice({ kind: "error", text: "Set both Subject Format and Email Body Format before generating the Gmail draft." });
       return;
     }
+    const ccResult = parseCcRecipients(defaultCcText);
+    if (ccResult.invalid.length) {
+      setNotice({ kind: "error", text: "Fix invalid default CC email address(es) in Settings: " + ccResult.invalid.join(", ") });
+      return;
+    }
 
     const subject = buildDraftSubject(subjectTemplate);
     const isHtml = /\.(html?|xhtml)$/i.test(bodyFileName) ||
       /<(?:html|body|p|div|br|table|span|strong|b|h[1-6])(?:\s|>|\/)/i.test(bodyTemplate);
-    const htmlBody = renderEmailBodyHtml(bodyTemplate, shipmentTableHtml, isHtml, shipmentImagesHtml);
+    const htmlBody = renderEmailBodyHtml(bodyTemplate, shipmentTableHtml, isHtml, shipmentImagesHtml, defaultSignature);
     setDraftCreating(true);
     setDraftUrl("");
     setDraftSubject(subject);
@@ -331,8 +368,30 @@ export default function App() {
     window.postMessage({
       source: "shippic-web",
       type: "CREATE_GMAIL_DRAFT",
-      payload: { subject, htmlBody }
+      payload: { subject, htmlBody, cc: ccResult.recipients }
     }, window.location.origin);
+  };
+
+  const saveAppSettings = () => {
+    const ccResult = parseCcRecipients(defaultCcText);
+    if (ccResult.invalid.length) {
+      setSettingsSaved(false);
+      setSettingsNotice("Please correct these email address(es): " + ccResult.invalid.join(", "));
+      return;
+    }
+
+    window.localStorage.setItem(SIGNATURE_KEY, defaultSignature);
+    window.localStorage.setItem(DEFAULT_CC_KEY, ccResult.recipients.join(", "));
+    window.localStorage.setItem(HEADER_BG_KEY, headerBackgroundColor);
+    window.localStorage.setItem(HEADER_TEXT_KEY, headerTextColor);
+    setDefaultCcText(ccResult.recipients.join(", "));
+    setSettingsSaved(true);
+    setSettingsNotice("Signature, default CC and table header colors saved in this browser.");
+  };
+
+  const markSettingsChanged = () => {
+    setSettingsSaved(false);
+    setSettingsNotice("");
   };
 
   const saveMailFormats = () => {
@@ -530,6 +589,7 @@ export default function App() {
       <nav className="ship-nav" aria-label="Main navigation">
         <a className="ship-nav-active" href="#dashboard"><PanelTop size={16}/> Dashboard</a>
         <a href="#email-configuration"><FileText size={16}/> Templates</a>
+        <a href="#mail-settings"><SettingsIcon size={16}/> Settings</a>
       </nav>
       <div className="ship-header-status">
         <span className={"connection-status " + (connected ? "connected" : "disconnected")}><i/>{connected ? "Google Chat Connected" : "Extension Not Connected"}</span>
@@ -647,7 +707,7 @@ export default function App() {
               </div>
               <div className="workbook-table-wrap">
                 <table className="workbook-data-table">
-                  <thead><tr>{SHIPMENT_COLUMNS.map((column) => <th key={column.key}>{column.label}</th>)}</tr></thead>
+                  <thead><tr>{SHIPMENT_COLUMNS.map((column) => <th key={column.key} style={{ backgroundColor: headerBackgroundColor, color: headerTextColor }}>{column.label}</th>)}</tr></thead>
                   <tbody>
                     {visibleWorkbookRows.slice(0, 25).map(({ cells, rowNumber }) => (
                       <tr key={rowNumber}>
@@ -696,6 +756,72 @@ export default function App() {
           </div>
         </section>
       </div>
+
+      <section className="light-panel settings-panel" id="mail-settings">
+        <div className="light-panel-heading">
+          <span className="panel-heading-icon"><SettingsIcon size={20}/></span>
+          <div><h2>Mail Settings</h2><small>Set defaults that automatically apply to every new Gmail draft</small></div>
+          <span className="panel-step">03</span>
+        </div>
+        <div className="light-panel-content settings-content">
+          <div className="settings-grid">
+            <div className="settings-card">
+              <div className="settings-card-title"><Mail size={16}/><b>Default Email Signature</b></div>
+              <p>Automatically added at the end of every email, after the shipment table and photos.</p>
+              <textarea
+                className="settings-textarea"
+                rows={5}
+                value={defaultSignature}
+                onChange={(event) => { setDefaultSignature(event.target.value); markSettingsChanged(); }}
+                placeholder={"Regards,\\nYour Name\\nOperations Team"}
+              />
+              <small className="settings-hint">Plain text is supported. Line breaks are preserved.</small>
+            </div>
+
+            <div className="settings-card">
+              <div className="settings-card-title"><Users size={16}/><b>Default CC Team Emails</b></div>
+              <p>These addresses will be added to the Gmail draft's actual CC field every time.</p>
+              <textarea
+                className="settings-textarea"
+                rows={5}
+                value={defaultCcText}
+                onChange={(event) => { setDefaultCcText(event.target.value); markSettingsChanged(); }}
+                placeholder={"team@example.com\\nlead@example.com"}
+              />
+              <small className="settings-hint">Paste one or more addresses separated by commas, semicolons or new lines.</small>
+              {parseCcRecipients(defaultCcText).invalid.length > 0 && <div className="settings-validation">{parseCcRecipients(defaultCcText).invalid.join(", ")} — invalid email address</div>}
+              <div className="settings-count">{parseCcRecipients(defaultCcText).recipients.length} valid CC recipient(s)</div>
+            </div>
+
+            <div className="settings-card">
+              <div className="settings-card-title"><Table size={16}/><b>Shipment Table Header Colors</b></div>
+              <p>Choose the same header background and text color for all shipment columns in the email table.</p>
+              <div className="settings-color-controls">
+                <label className="settings-color-field">
+                  <span>Header background</span>
+                  <div><input type="color" value={headerBackgroundColor} onChange={(event) => { setHeaderBackgroundColor(event.target.value); markSettingsChanged(); }}/><code>{headerBackgroundColor.toUpperCase()}</code></div>
+                </label>
+                <label className="settings-color-field">
+                  <span>Header text</span>
+                  <div><input type="color" value={headerTextColor} onChange={(event) => { setHeaderTextColor(event.target.value); markSettingsChanged(); }}/><code>{headerTextColor.toUpperCase()}</code></div>
+                </label>
+              </div>
+              <div className="settings-header-preview" aria-label="Shipment table header color preview">
+                {SHIPMENT_COLUMNS.map((column) => <span key={column.key} style={{ backgroundColor: headerBackgroundColor, color: headerTextColor }}>{column.label}</span>)}
+              </div>
+              <small className="settings-hint">Changes are shown in the email preview and included in every generated draft after saving.</small>
+            </div>
+          </div>
+
+          <div className="settings-save-row">
+            <span className={"format-save-state " + (settingsSaved ? "saved" : "")}>
+              {settingsSaved ? <><CheckCircle2 size={14}/> Settings saved in this browser</> : "Unsaved settings changes"}
+            </span>
+            <button className="light-button light-button-primary" onClick={saveAppSettings}><Save size={15}/> Save Settings</button>
+          </div>
+          {settingsNotice && <div className="light-inline-notice" role="status">{settingsNotice}</div>}
+        </div>
+      </section>
 
       <section className="light-panel email-preview-panel" id="email-preview">
         <div className="light-panel-heading preview-panel-heading">
