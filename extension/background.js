@@ -55,6 +55,9 @@ async function lookupShipmentPhoto(waybill) {
 
   for (const occurrence of matches) {
     // Start with every downloadable image attached to the exact waybill message.
+    // Multiple photos attached to the exact waybill message are safe.
+    // For photos posted as separate messages, the matcher requires a visible
+    // waybill reference or the same Chat thread before combining them.
     const directImages = imageAttachments(occurrence).slice(0, MAX_IMAGES_PER_WAYBILL);
     const candidates = directImages.length >= MAX_IMAGES_PER_WAYBILL
       ? directImages
@@ -134,16 +137,22 @@ async function findFollowingImagesInSpace(token, spaceName, occurrence, waybill,
   const seen = new Set(found.map(attachmentIdentity));
   if (found.length >= MAX_IMAGES_PER_WAYBILL) return found;
 
+  const occurrenceThread = String(occurrence.thread?.name || "");
   let pageToken = "";
   let scanned = 0;
+
   do {
     const data = await chatApi(token, spaceName + "/messages", {
-      pageSize: "25",
+      pageSize: "100",
       filter: 'createTime > "' + occurrence.createTime + '"',
       pageToken
     });
 
-    const messages = data.messages || [];
+    const messages = (data.messages || []).slice().sort((a, b) => {
+      const timeOrder = new Date(a.createTime || 0) - new Date(b.createTime || 0);
+      return timeOrder || String(a.name || "").localeCompare(String(b.name || ""));
+    });
+
     scanned += messages.length;
     if (scanned > MAX_FOLLOWING_MESSAGES) {
       if (found.length) return found;
@@ -153,17 +162,40 @@ async function findFollowingImagesInSpace(token, spaceName, occurrence, waybill,
     for (const message of messages) {
       if (message.name === occurrence.name) continue;
 
-      // A different waybill is a hard boundary. Do not use any images after it.
-      if (hasDifferentWaybill(message, waybill)) return found;
+      const messageWaybills = extractWaybills(message);
+      // Any different shipment number is a hard boundary. This prevents
+      // unlabelled photos after the next shipment from leaking backwards.
+      if (messageWaybills.some((value) => value !== waybill)) return found;
 
-      for (const attachment of imageAttachments(message)) {
-        const identity = attachmentIdentity(attachment);
-        if (!seen.has(identity)) {
-          found.push(attachment);
-          seen.add(identity);
+      const attachments = imageAttachments(message);
+      if (!attachments.length) continue;
+
+      const explicitlyForTarget = messageWaybills.includes(waybill);
+      const sameThread = Boolean(
+        occurrenceThread &&
+        message.thread?.name &&
+        message.thread.name === occurrenceThread
+      );
+
+      if (explicitlyForTarget || sameThread) {
+        for (const attachment of attachments) {
+          const identity = attachmentIdentity(attachment);
+          if (!seen.has(identity)) {
+            found.push(attachment);
+            seen.add(identity);
+          }
+          if (found.length >= MAX_IMAGES_PER_WAYBILL) return found;
         }
-        if (found.length >= MAX_IMAGES_PER_WAYBILL) return found;
+        continue;
       }
+
+      // Legacy SHIP PIC3 posting style: the waybill text and its photo are
+      // separate top-level messages. Keep only the FIRST following photo
+      // message, exactly as the original reliable one-photo matcher did.
+      // Do not take a second adjacent unlabelled image: it may belong to the
+      // next shipment even when that shipment's text is posted elsewhere.
+      if (!found.length) return attachments.slice(0, MAX_IMAGES_PER_WAYBILL);
+      return found;
     }
 
     if (!data.nextPageToken || messages.length === 0) return found;
@@ -272,7 +304,11 @@ function cacheSpaceName(spaceName) {
 
 
 function messageText(message) {
-  return String(message.text || message.formattedText || "")
+  return Array.from(new Set([
+    message?.text,
+    message?.formattedText,
+    message?.argumentText
+  ].map((value) => String(value || "").trim()).filter(Boolean))).join(" ")
     .replace(/<[^>]*>/g, " ")
     .replace(/\s+/g, " ")
     .trim();
@@ -294,6 +330,10 @@ function extractWaybills(message) {
 
 function hasDifferentWaybill(message, targetWaybill) {
   return extractWaybills(message).some((value) => value !== targetWaybill);
+}
+
+function hasAnyWaybill(message) {
+  return extractWaybills(message).length > 0;
 }
 
 function imageAttachments(message) {
