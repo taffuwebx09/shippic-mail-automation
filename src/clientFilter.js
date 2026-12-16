@@ -1,5 +1,5 @@
 export function normalizeClientKey(value) {
-  return String(value ?? "").trim().replace(/\\s+/g, " ").toLocaleLowerCase();
+  return String(value ?? "").trim().replace(/\s+/g, " ").toLocaleLowerCase();
 }
 
 export function getClientOptions(rows, clientIndex) {
@@ -7,7 +7,7 @@ export function getClientOptions(rows, clientIndex) {
 
   const clients = new Map();
   for (const row of rows || []) {
-    const name = String(row?.[clientIndex] ?? "").trim().replace(/\\s+/g, " ");
+    const name = String(row?.[clientIndex] ?? "").trim().replace(/\s+/g, " ");
     if (!name) continue;
 
     const key = normalizeClientKey(name);
