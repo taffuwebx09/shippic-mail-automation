@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as XLSX from "xlsx";
 import { getClientOptions, filterRowsByClients, getValidWaybillsForClients } from "./clientFilter.js";
+import { normalizeSignatureHtml } from "./signatureHtml.js";
 import {
   SHIPMENT_COLUMNS,
   SHIPMENT_TABLE_PLACEHOLDER,
@@ -118,6 +119,8 @@ export default function App() {
   const subjectFileRef = useRef(null);
   const bodyFileRef = useRef(null);
   const bodyTextareaRef = useRef(null);
+  const signatureEditorRef = useRef(null);
+  const signatureEditorInitialized = useRef(false);
   const excelFileRef = useRef(null);
   const queueRef = useRef([]);
   const queueIndexRef = useRef(-1);
@@ -380,13 +383,16 @@ export default function App() {
       return;
     }
 
-    window.localStorage.setItem(SIGNATURE_KEY, defaultSignature);
+    const signatureHtml = normalizeSignatureHtml(defaultSignature);
+    window.localStorage.setItem(SIGNATURE_KEY, signatureHtml);
+    setDefaultSignature(signatureHtml);
+    if (signatureEditorRef.current) signatureEditorRef.current.innerHTML = signatureHtml;
     window.localStorage.setItem(DEFAULT_CC_KEY, ccResult.recipients.join(", "));
     window.localStorage.setItem(HEADER_BG_KEY, headerBackgroundColor);
     window.localStorage.setItem(HEADER_TEXT_KEY, headerTextColor);
     setDefaultCcText(ccResult.recipients.join(", "));
     setSettingsSaved(true);
-    setSettingsNotice("Signature, default CC and table header colors saved in this browser.");
+    setSettingsNotice("Rich-text signature, default CC and table header colors saved in this browser.");
   };
 
   const markSettingsChanged = () => {
@@ -607,17 +613,28 @@ export default function App() {
           </div>
           <div className="light-panel-content settings-content">
             <div className="settings-grid">
-              <div className="settings-card">
+              <div className="settings-card settings-signature-card">
                 <div className="settings-card-title"><Mail size={16}/><b>Default Email Signature</b></div>
-                <p>Automatically added at the end of every email, after the shipment table and photos.</p>
-                <textarea
-                  className="settings-textarea"
-                  rows={5}
-                  value={defaultSignature}
-                  onChange={(event) => { setDefaultSignature(event.target.value); markSettingsChanged(); }}
-                  placeholder={"Regards,\\nYour Name\\nOperations Team"}
+                <p>Paste your complete formatted signature here. It will be added to every generated email after the shipment table and photos.</p>
+                <div
+                  className="settings-signature-editor"
+                  ref={(element) => {
+                    signatureEditorRef.current = element;
+                    if (element && !signatureEditorInitialized.current) {
+                      element.innerHTML = normalizeSignatureHtml(defaultSignature);
+                      signatureEditorInitialized.current = true;
+                    }
+                  }}
+                  contentEditable
+                  suppressContentEditableWarning
+                  role="textbox"
+                  aria-label="Default rich text email signature"
+                  aria-multiline="true"
+                  data-placeholder="Click here and press Ctrl + V to paste your full signature, including logo..."
+                  spellCheck
+                  onInput={(event) => { setDefaultSignature(event.currentTarget.innerHTML); markSettingsChanged(); }}
                 />
-                <small className="settings-hint">Plain text is supported. Line breaks are preserved.</small>
+                <small className="settings-hint">Copy the signature from an existing sent email and paste it here with Ctrl + V. Formatting, colours, links and pasted logo images are supported.</small>
               </div>
   
               <div className="settings-card">
