@@ -51,9 +51,9 @@ export function getValidWaybillsForClients(rows, clientIndex, waybillIndex, sele
     const waybill = String(row?.[waybillIndex] ?? "")
       .trim()
       .replace(/^'+/, "")
-      .replace(/\\s+/g, "");
+      .replace(/\s+/g, "");
 
-    if (/^\\d{8,25}$/.test(waybill) && !seen.has(waybill)) {
+    if (/^\d{8,25}$/.test(waybill) && !seen.has(waybill)) {
       seen.add(waybill);
       waybills.push(waybill);
     }
