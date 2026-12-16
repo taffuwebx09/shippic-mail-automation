@@ -35,9 +35,11 @@ function parseCcRecipients(value) {
   const entries = String(value ?? "").split(/[\n,;]+/).map((item) => item.trim()).filter(Boolean);
   const recipients = [];
   const invalid = [];
-  for (const email of entries) {
+  for (const entry of entries) {
+    const bracketedAddress = entry.match(/<\s*([^<>]+?)\s*>/);
+    const email = (bracketedAddress ? bracketedAddress[1] : entry).trim();
     if (!/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(email)) {
-      invalid.push(email);
+      invalid.push(entry);
     } else if (!recipients.some((existing) => existing.toLowerCase() === email.toLowerCase())) {
       recipients.push(email);
     }
@@ -298,7 +300,15 @@ export default function App() {
         setDraftCreating(false);
         setDraftUrl(data.draft?.url || "");
         setDraftSubject(data.draft?.subject || "");
-        setNotice({ kind: "success", text: "Gmail draft created. Add the recipient in Gmail, review the email and photos, then press Send manually." });
+        const ccCount = Array.isArray(data.draft?.ccRecipients) ? data.draft.ccRecipients.length : 0;
+        const ccMessage = ccCount === 0
+          ? " No default CC recipients were configured."
+          : data.draft?.ccVerified === true
+            ? " Gmail confirmed " + ccCount + " CC recipient(s)."
+            : data.draft?.ccVerified === false
+              ? " Warning: Gmail did not retain the configured CC recipients. Check the CC row before sending."
+              : " " + ccCount + " CC recipient(s) were added; Gmail could not verify them.";
+        setNotice({ kind: data.draft?.ccVerified === false ? "error" : "success", text: "Gmail draft created." + ccMessage + " Add the main recipient, review the email and photos, then press Send manually." });
         return;
       }
       if (data.type === "GMAIL_DRAFT_ERROR") {
