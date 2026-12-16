@@ -828,3 +828,42 @@ button,input,textarea,select{font:inherit}
   .light-dashboard .settings-save-row{align-items:flex-start;flex-direction:column}
   .light-dashboard .settings-save-row .light-button{width:100%}
 }
+
+
+/* Dedicated Settings route — separate page, not a dashboard section */
+.light-dashboard .settings-page-main{
+  width:100%;
+  max-width:1440px;
+  min-height:calc(100vh - 132px);
+  margin:24px auto 0;
+}
+.light-dashboard .settings-page-main .settings-panel{
+  margin-top:0;
+}
+.light-dashboard .settings-page-main .settings-content{
+  padding:clamp(16px,2vw,26px);
+}
+.light-dashboard .settings-page-main .settings-grid{
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:16px;
+}
+.light-dashboard .settings-page-main .settings-card{
+  padding:18px;
+  min-height:100%;
+}
+.light-dashboard .settings-page-main .settings-card-title b{font-size:13px}
+.light-dashboard .settings-page-main .settings-card p{font-size:11px;min-height:38px}
+.light-dashboard .settings-page-main .settings-textarea{font-size:12px;min-height:132px}
+.light-dashboard .settings-page-main .settings-hint,
+.light-dashboard .settings-page-main .settings-count,
+.light-dashboard .settings-page-main .settings-validation{font-size:10px}
+.light-dashboard .settings-page-main .settings-color-field{font-size:10px}
+.light-dashboard .settings-page-main .settings-header-preview span{font-size:9px;min-height:29px}
+.light-dashboard .settings-page-main .settings-save-row{margin-top:18px;padding-top:16px}
+@media(max-width:1050px){
+  .light-dashboard .settings-page-main .settings-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:720px){
+  .light-dashboard .settings-page-main{margin-top:14px;min-height:calc(100vh - 110px)}
+  .light-dashboard .settings-page-main .settings-grid{grid-template-columns:1fr}
+}
