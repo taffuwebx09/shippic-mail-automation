@@ -148,10 +148,9 @@ async function findFollowingImagesInSpace(token, spaceName, occurrence, waybill,
       pageToken
     });
 
-    const messages = (data.messages || []).slice().sort((a, b) => {
-      const timeOrder = new Date(a.createTime || 0) - new Date(b.createTime || 0);
-      return timeOrder || String(a.name || "").localeCompare(String(b.name || ""));
-    });
+    // Google Chat messages.list defaults to createTime ASC. Preserve the
+    // server timeline order so same-timestamp messages are not rearranged.
+    const messages = data.messages || [];
 
     scanned += messages.length;
     if (scanned > MAX_FOLLOWING_MESSAGES) {
