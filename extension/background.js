@@ -393,7 +393,7 @@ async function createGmailDraft(payload) {
     let detail = body;
     try { detail = JSON.parse(body).error?.message || body; } catch {}
     if (response.status === 401) {
-      throw new Error("Gmail authorization expired. Reload the ShipPic extension and authorize Gmail Compose permission again.");
+      throw new Error("Gmail authorization expired. Reload the MailPilot extension and authorize Gmail Compose permission again.");
     }
     if (response.status === 403) {
       throw new Error("Gmail permission denied (403). Enable Gmail API and add https://www.googleapis.com/auth/gmail.compose in Google Auth Platform → Data Access. Then reload and re-authorize the extension. " + detail);

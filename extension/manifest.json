@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "ShipPic Mail Automation",
-  "version": "0.3.1",
-  "description": "Search shipment photos in SHIP PIC3 and prepare complete Gmail drafts with shipment tables and inline photos.",
+  "name": "MailPilot",
+  "version": "0.3.2",
+  "description": "Prepare Gmail drafts with shipment tables and inline photos fetched from SHIP PIC3.",
   "permissions": [
     "tabs",
     "identity",

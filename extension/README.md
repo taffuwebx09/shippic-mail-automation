@@ -1,6 +1,6 @@
-# ShipPic Chrome Extension — Development install
+# MailPilot Chrome Extension — Development install
 
-This companion extension links the Vercel ShipPic page to your signed-in Google Chat session.
+This companion extension links the Vercel MailPilot page to your signed-in Google Chat session.
 
 ## Install
 

@@ -1,4 +1,4 @@
-# ShipPic Mail Automation
+# MailPilot Mail Automation
 
 React + Vite website and companion Chrome extension for shipment photo lookup in Google Chat.
 
@@ -44,7 +44,7 @@ After the first successful lookup, the extension caches the SHIP PIC3 space reso
 
 ## Shipment photo preview
 
-ShipPic collects up to two downloadable image attachments for the first valid waybill timeline match. If the waybill message has multiple photos, the first two are displayed; if there are more than two, the rest are ignored. If the photo is in a following message, ShipPic continues in timeline order but stops at the next different waybill. Existing single-image responses remain compatible.
+MailPilot collects up to two downloadable image attachments for the first valid waybill timeline match. If the waybill message has multiple photos, the first two are displayed; if there are more than two, the rest are ignored. If the photo is in a following message, MailPilot continues in timeline order but stops at the next different waybill. Existing single-image responses remain compatible.
 
 
 ## Multi-image shipment preview
@@ -56,7 +56,7 @@ Multi-image regression coverage verifies the two-photo cap for direct attachment
 
 ## Stable extension identity
 
-ShipPic v0.3.0 pins a stable Chrome Extension ID using the public key in `extension/manifest.json`.
+MailPilot v0.3.0 pins a stable Chrome Extension ID using the public key in `extension/manifest.json`.
 
 - Key label: `tafajjul-aouto-mail-key09`
 - Stable Extension ID: `pmnoflgocnppbaeonnlgkpnllhmpnehl`

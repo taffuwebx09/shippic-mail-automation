@@ -1,5 +1,5 @@
 /*
- * ShipPic background Google Chat agent.
+ * MailPilot background Google Chat agent.
  * Pairing rule: the requested waybill message is followed by its photo in the
  * SHIP PIC3 timeline. The photo may be posted by a different sender.
  */

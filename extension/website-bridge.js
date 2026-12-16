@@ -65,7 +65,7 @@ window.addEventListener("message", (event) => {
       } else if (response?.error) {
         window.postMessage({ source: "shippic-extension", type: "SEARCH_ERROR", message: response.error }, window.location.origin);
       } else {
-        window.postMessage({ source: "shippic-extension", type: "SEARCH_ERROR", message: "The extension returned an empty response. Inspect the ShipPic service worker in chrome://extensions, then reload this website tab." }, window.location.origin);
+        window.postMessage({ source: "shippic-extension", type: "SEARCH_ERROR", message: "The extension returned an empty response. Inspect the MailPilot service worker in chrome://extensions, then reload this website tab." }, window.location.origin);
       }
       });
     } catch (error) {

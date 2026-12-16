@@ -163,7 +163,7 @@ export default function App() {
   const processingFinished = !batchRunning && imageResults.length > 0 && completedCount >= imageResults.length;
   const progressPercent = imageResults.length ? Math.round((completedCount / imageResults.length) * 100) : 0;
   const draftDisabledReasons = [
-    !connected ? "Connect or reload the ShipPic Chrome extension" : "",
+    !connected ? "Connect or reload the MailPilot Chrome extension" : "",
     !workbook ? "Upload the client workbook" : "",
     !processingFinished ? "Finish fetching images for all Waybills" : "",
     foundImageCount === 0 ? "Fetch at least one shipment image" : "",
@@ -289,7 +289,7 @@ export default function App() {
 
   const generateGmailDraft = () => {
     if (!connected) {
-      setNotice({ kind: "error", text: "ShipPic extension is not connected. Reload the extension and refresh this dashboard." });
+      setNotice({ kind: "error", text: "MailPilot extension is not connected. Reload the extension and refresh this dashboard." });
       return;
     }
     if (!workbook) {
@@ -444,7 +444,7 @@ export default function App() {
 
   const startImageProcessing = () => {
     if (!connected) {
-      setNotice({ kind: "error", text: "Chrome extension is not connected. Load the ShipPic extension and refresh this dashboard." });
+      setNotice({ kind: "error", text: "Chrome extension is not connected. Load the MailPilot extension and refresh this dashboard." });
       return;
     }
     if (!validWaybills.length) {
@@ -487,9 +487,9 @@ export default function App() {
 
   return <div className="app-shell lookup-app dashboard-app light-dashboard" id="dashboard">
     <header className="ship-header">
-      <a className="ship-brand" href="#dashboard" aria-label="ShipPic Dashboard">
-        <span className="ship-brand-mark"><Mail size={23}/></span>
-        <span className="ship-brand-copy"><b>ShipPic</b><small>MAIL AUTOMATION</small></span>
+      <a className="ship-brand" href="#dashboard" aria-label="MailPilot Dashboard">
+        <span className="ship-brand-mark"><img src="/favicon.svg" alt="" /></span>
+        <span className="ship-brand-copy"><b>MailPilot</b></span>
       </a>
       <nav className="ship-nav" aria-label="Main navigation">
         <a className="ship-nav-active" href="#dashboard"><PanelTop size={16}/> Dashboard</a>
@@ -661,7 +661,7 @@ export default function App() {
           {batchRunning ? <><span className="dock-status-dot running"/><b>Fetching {progressPercent}%</b><small>{activeWaybill}</small></> :
             processingFinished ? <><span className="dock-status-dot done"/><b>Image Fetch Complete</b><small>{completedCount}/{imageResults.length} Waybills checked</small></> :
             connected ? <><span className="dock-status-dot done"/><b>Extension Ready</b><small>Ready to fetch images</small></> :
-            <><span className="dock-status-dot waiting"/><b>Extension Required</b><small>Connect ShipPic extension</small></>}
+            <><span className="dock-status-dot waiting"/><b>Extension Required</b><small>Connect MailPilot extension</small></>}
         </div>
         <div className="dock-actions">
           {batchRunning ? <button className="light-button light-button-danger" onClick={stopImageProcessing}><Square size={15}/> Stop Fetch</button> :
@@ -674,8 +674,8 @@ export default function App() {
 
       {notice.text && <div className={"light-global-notice " + notice.kind} role="status"><Sparkles size={15}/><span>{notice.text}</span></div>}
       {draftUrl && <div className="draft-created-banner"><Mail size={16}/><span><b>Gmail draft ready:</b> {draftSubject}</span><a href={draftUrl} target="_blank" rel="noreferrer">Open Draft in Gmail <ExternalLink size={13}/></a></div>}
-      {!connected && <div className="light-extension-note"><Puzzle size={17}/><span><b>Chrome Extension required.</b> Load the stable ShipPic extension in Chrome and refresh this dashboard to enable Google Chat image fetching.</span><a href="https://github.com/taffuwebx09/shippic-mail-automation/tree/main/extension" target="_blank" rel="noreferrer">Extension source <ExternalLink size={13}/></a></div>}
+      {!connected && <div className="light-extension-note"><Puzzle size={17}/><span><b>Chrome Extension required.</b> Load the stable MailPilot extension in Chrome and refresh this dashboard to enable Google Chat image fetching.</span><a href="https://github.com/taffuwebx09/shippic-mail-automation/tree/main/extension" target="_blank" rel="noreferrer">Extension source <ExternalLink size={13}/></a></div>}
     </main>
-    <footer className="light-dashboard-footer"><span>ShipPic Mail Automation</span><span>Configure → Upload Workbook → Fetch Images → Preview</span></footer>
+    <footer className="light-dashboard-footer"><span>MailPilot</span><span>Configure → Upload Workbook → Fetch Images → Preview</span></footer>
   </div>;
 }
