@@ -299,7 +299,7 @@ test("builds a Gmail MIME draft with inline photos and CID references", () => {
   assert.match(htmlDecoded, /Waybill 12345678901234/);
 });
 
-test("creates a Gmail draft only and opens its Drafts URL without sending", async () => {
+test("creates a Gmail draft with CC recipients, verifies them in Gmail and does not send", async () => {
   const requests = [];
   const openedTabs = [];
   const context = {
@@ -311,9 +311,24 @@ test("creates a Gmail draft only and opens its Drafts URL without sending", asyn
     URL, Blob, Uint8Array, TextEncoder, btoa,
     fetch: async (url, options = {}) => {
       requests.push({ url: String(url), options });
+      if (String(url).endsWith("/drafts")) {
+        return {
+          ok: true,
+          json: async () => ({ id: "draft-123", message: { id: "message-123", threadId: "thread-123" } })
+        };
+      }
       return {
         ok: true,
-        json: async () => ({ id: "draft-123", message: { id: "message-123", threadId: "thread-123" } })
+        json: async () => ({
+          message: {
+            payload: {
+              headers: [
+                { name: "Subject", value: "CS Call :: 15-12-2026" },
+                { name: "Cc", value: "team@example.com, lead@example.com" }
+              ]
+            }
+          }
+        })
       };
     }
   };
@@ -321,13 +336,20 @@ test("creates a Gmail draft only and opens its Drafts URL without sending", asyn
   vm.runInContext(source + "globalThis.__createDraft = createGmailDraft;", context);
   const draft = await context.__createDraft({
     subject: "CS Call :: 15-12-2026",
-    htmlBody: "<html><body><p>Hi CS Team</p></body></html>"
+    htmlBody: "<html><body><p>Hi CS Team</p></body></html>",
+    cc: ["team@example.com", "lead@example.com"]
   });
   assert.equal(draft.id, "draft-123");
   assert.equal(draft.subject, "CS Call :: 15-12-2026");
-  assert.equal(requests.length, 1);
+  assert.deepEqual(Array.from(draft.ccRecipients), ["team@example.com", "lead@example.com"]);
+  assert.equal(draft.ccVerified, true);
+  assert.equal(requests.length, 2);
   assert.equal(requests[0].url, "https://gmail.googleapis.com/gmail/v1/users/me/drafts");
   assert.match(requests[0].options.body, /"raw"/);
+  const raw = JSON.parse(requests[0].options.body).message.raw;
+  const decodedRaw = Buffer.from(raw, "base64url").toString("utf8");
+  assert.match(decodedRaw, /^Cc: <team@example\.com>, <lead@example\.com>$/m);
+  assert.equal(requests[1].url, "https://gmail.googleapis.com/gmail/v1/users/me/drafts/draft-123?format=full");
   assert.equal(requests[0].url.includes("/send"), false);
   assert.equal(openedTabs[0], "https://mail.google.com/mail/u/0/#drafts/draft-123");
 });
@@ -369,6 +391,17 @@ test("adds configured default team addresses to the Gmail Cc header", () => {
   );
   const decoded = Buffer.from(encoded, "base64url").toString("utf8");
   assert.match(decoded, /^Cc: team@example\.com, lead@example\.com$/m);
+});
+
+test("accepts copied Gmail contacts in Name <email> format for CC", () => {
+  const api = loadBackground();
+  const encoded = api.buildGmailMimeMessage(
+    "Shipment update",
+    "<html><body>Update</body></html>",
+    ["Anjana Singh <anjana.singh@delhivery.com>", "TLs Surat <TLs_Surat_Brpc@delhivery.com>"]
+  );
+  const decoded = Buffer.from(encoded, "base64url").toString("utf8");
+  assert.match(decoded, /^Cc: <anjana\.singh@delhivery\.com>, <TLs_Surat_Brpc@delhivery\.com>$/m);
 });
 
 test("rejects invalid default CC addresses before creating a Gmail MIME message", () => {
