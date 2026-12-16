@@ -667,6 +667,8 @@ export default function App() {
           {batchRunning ? <button className="light-button light-button-danger" onClick={stopImageProcessing}><Square size={15}/> Stop Fetch</button> :
             <button className="light-button light-button-primary" onClick={startImageProcessing} disabled={!connected || !workbook || validWaybills.length === 0}><Play size={15}/> {processingFinished ? "Fetch Again" : "Fetch Images"}</button>}
           <button className="light-button light-button-generate" onClick={generateGmailDraft} disabled={draftCreating || !connected || !workbook || !processingFinished || foundImageCount === 0 || !subjectTemplate.trim() || !bodyTemplate.trim()} title="Create a Gmail draft. You will add the recipient and press Send yourself.">{draftCreating ? <><RefreshCw size={16} className="spin-icon"/> Creating Draft…</> : <><Send size={16}/> Generate Email Draft</>}</button>
+        </div>
+        <div className="dock-helper-row">
           <span className="draft-manual-send-note">Opens Gmail Draft · You click Send manually</span>
           {draftDisabledReasons.length > 0 && <span className="draft-readiness-note">To enable Generate Email Draft: {draftDisabledReasons.join(" · ")}.</span>}
         </div>
