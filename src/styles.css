@@ -867,3 +867,41 @@ button,input,textarea,select{font:inherit}
   .light-dashboard .settings-page-main{margin-top:14px;min-height:calc(100vh - 110px)}
   .light-dashboard .settings-page-main .settings-grid{grid-template-columns:1fr}
 }
+
+
+/* Rich-text signature paste editor */
+.light-dashboard .settings-signature-editor{
+  width:100%;
+  min-height:190px;
+  max-height:520px;
+  overflow:auto;
+  padding:13px 14px;
+  border:1px solid #dce5ef;
+  border-radius:9px;
+  background:#fff;
+  color:#202a39;
+  font:13px/1.5 Arial,Helvetica,sans-serif;
+  text-align:left;
+  white-space:normal;
+  overflow-wrap:anywhere;
+  outline:none;
+}
+.light-dashboard .settings-signature-editor:focus{
+  border-color:#287fe0;
+  box-shadow:0 0 0 3px #287fe01c;
+}
+.light-dashboard .settings-signature-editor:empty:before{
+  content:attr(data-placeholder);
+  color:#9aa8ba;
+  pointer-events:none;
+}
+.light-dashboard .settings-signature-editor img{
+  max-width:100%;
+  height:auto;
+}
+.light-dashboard .settings-signature-editor table{
+  max-width:100%;
+}
+.light-dashboard .settings-signature-editor a{
+  color:#1769c2;
+}
