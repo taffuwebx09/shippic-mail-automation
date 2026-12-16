@@ -955,3 +955,110 @@ button,input,textarea,select{font:inherit}
 @media(max-width:620px){
   .light-dashboard .draft-created-banner>span{flex-basis:100%}
 }
+
+
+/* Final-send confirmation modal — MailPilot's existing blue and white theme */
+.send-mail-backdrop{position:fixed;inset:0;z-index:1000;display:flex;align-items:center;justify-content:center;padding:24px;overflow:auto;background:rgba(37,57,86,.34);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+.send-mail-modal{width:min(880px,100%);max-height:calc(100vh - 48px);display:flex;flex-direction:column;overflow:hidden;border:1px solid #b7d5fb;border-radius:17px;background:#fff;color:#17243b;box-shadow:0 24px 75px rgba(24,58,105,.24),0 4px 14px rgba(20,121,232,.09)}
+.send-mail-modal-header{display:flex;align-items:center;gap:15px;min-height:112px;padding:20px 24px;border-bottom:1px solid #dce9f8;background:linear-gradient(105deg,#eef6ff 0%,#f8fbff 100%)}
+.send-mail-brand-mark{width:56px;height:56px;flex:0 0 56px;display:grid;place-items:center;border-radius:13px;background:linear-gradient(145deg,#1688fb,#0870db);color:#fff;box-shadow:0 4px 11px rgba(20,121,232,.2)}
+.send-mail-brand-copy{min-width:130px;display:flex;flex-direction:column;gap:4px}
+.send-mail-brand-copy b{color:#14213a;font:800 23px/1.05 Manrope,Arial,sans-serif;letter-spacing:-.6px}
+.send-mail-brand-copy small{color:#70819a;font-size:8px;font-weight:750;letter-spacing:.55px}
+.send-mail-header-divider{height:54px;width:1px;flex:0 0 1px;margin:0 3px;background:#c6d9ef}
+.send-mail-heading{min-width:0;display:flex;align-items:center;gap:15px;color:#1479e8}
+.send-mail-heading h2{margin:0;color:#152440;font:800 25px/1.15 Manrope,Arial,sans-serif;letter-spacing:-.5px}
+.send-mail-heading p{margin:5px 0 0;color:#64758f;font-size:12px}
+.send-mail-close{width:36px;height:36px;flex:0 0 36px;display:grid;place-items:center;margin-left:auto;border:0;border-radius:9px;background:transparent;color:#60728b;cursor:pointer}
+.send-mail-close:hover:not(:disabled){background:#e5effc;color:#176bc2}
+.send-mail-close:disabled{opacity:.45;cursor:not-allowed}
+.send-mail-modal-body{min-height:0;padding:17px 24px 20px;overflow:auto}
+.send-mail-field-row{display:grid;grid-template-columns:112px minmax(0,1fr);align-items:center;gap:14px;padding:12px 0;border-bottom:1px solid #edf2f8}
+.send-mail-field-label{display:flex;align-items:center;gap:12px;color:#17243b;font-size:14px;font-weight:750}
+.send-mail-field-label svg{flex:0 0 auto;color:#1479e8;stroke-width:2}
+.send-mail-client-controls{min-width:0;display:flex;align-items:center;gap:12px}
+.send-mail-client-name,.send-mail-input{width:100%;min-width:0;min-height:48px;padding:0 14px;border:1px solid #c4d5eb;border-radius:10px;outline:none;background:#fff;color:#17243b;font:500 13px/1.4 "DM Sans",Arial,sans-serif;box-shadow:0 1px 3px rgba(22,50,87,.035)}
+.send-mail-client-name{display:flex;align-items:center;background:#fbfdff;overflow-wrap:anywhere}
+.send-mail-input:focus{border-color:#247fe7;box-shadow:0 0 0 3px rgba(20,121,232,.12)}
+.send-mail-input::placeholder{color:#92a0b2}
+.send-mail-client-select{appearance:auto;flex:1 1 auto}
+.send-mail-copy-button{min-height:46px;flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:0 15px;border:1px solid #78b2f4;border-radius:10px;background:#f6faff;color:#126bd2;font-size:12px;font-weight:750;cursor:pointer}
+.send-mail-copy-button:hover:not(:disabled){background:#eaf4ff;border-color:#3189ed}
+.send-mail-copy-button:disabled{opacity:.5;cursor:not-allowed}
+.send-mail-client-note{margin:8px 0 0 126px;color:#6d7e96;font-size:10px;line-height:1.5}
+.send-mail-field-control{min-width:0}
+.send-mail-field-control small{display:block;margin:6px 1px 0;color:#8796aa;font-size:10px}
+.send-mail-to-input{border-color:#6ba7f0;background:#fbfdff}
+.send-mail-details-row{display:grid;grid-template-columns:112px minmax(120px,1fr) auto auto;align-items:center;gap:12px;padding:14px 0;border-bottom:1px solid #edf2f8}
+.send-mail-cc-value{min-width:0;overflow:hidden;padding:12px 14px;border-radius:10px;background:#eaf2ff;color:#29456c;font-size:12px;text-overflow:ellipsis;white-space:nowrap}
+.send-mail-signature-label{display:flex;align-items:center;gap:8px;color:#17243b;font-size:13px;font-weight:750}
+.send-mail-signature-label svg{color:#1479e8}
+.send-mail-signature-status{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:39px;padding:0 12px;border-radius:9px;font-size:11px;font-weight:750;white-space:nowrap}
+.send-mail-signature-status.included{background:#e5f8ef;color:#13844a}
+.send-mail-signature-status.missing{background:#fff5e8;color:#a76510}
+.send-mail-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;margin-top:16px;padding:16px 10px;border:1px solid #d8e7fb;border-radius:12px;background:linear-gradient(100deg,#edf5ff,#f7faff)}
+.send-mail-summary-item{display:flex;align-items:center;justify-content:center;gap:12px;min-width:0;padding:0 12px;color:#1874dc}
+.send-mail-summary-item+.send-mail-summary-item{border-left:1px solid #b8d4f8}
+.send-mail-summary-item>div{display:flex;flex-direction:column;gap:3px;min-width:0}
+.send-mail-summary-item span{color:#516783;font-size:11px}
+.send-mail-summary-item b{color:#152440;font-size:18px;font-weight:800}
+.send-mail-feedback,.send-mail-error{display:flex;align-items:flex-start;gap:7px;margin-top:12px;padding:9px 11px;border-radius:8px;font-size:11px;line-height:1.45}
+.send-mail-feedback{background:#eaf8f0;color:#16834b}
+.send-mail-error{background:#fff0f0;border:1px solid #f4c7c7;color:#b42332}
+.send-mail-feedback svg,.send-mail-error svg{flex:0 0 auto;margin-top:1px}
+.send-mail-modal-footer{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:17px 24px 20px;border-top:1px solid #e3edf8;background:#fff}
+.send-mail-cancel-button,.send-mail-submit-button{min-height:48px;display:inline-flex;align-items:center;justify-content:center;gap:9px;padding:0 24px;border-radius:10px;font-size:13px;font-weight:800;cursor:pointer;transition:background .15s,border-color .15s,box-shadow .15s}
+.send-mail-cancel-button{min-width:130px;border:1px solid #bfd0e5;background:#fff;color:#304763}
+.send-mail-cancel-button:hover:not(:disabled){background:#f4f8fe}
+.send-mail-submit-button{min-width:250px;border:1px solid #1479e8;background:#1479e8;color:#fff;box-shadow:0 4px 12px rgba(20,121,232,.2)}
+.send-mail-submit-button:hover:not(:disabled){background:#0869d2;border-color:#0869d2}
+.send-mail-submit-button:disabled,.send-mail-cancel-button:disabled{opacity:.55;cursor:not-allowed}
+@media(max-width:760px){
+ .send-mail-backdrop{align-items:flex-start;padding:12px}
+ .send-mail-modal{max-height:calc(100vh - 24px)}
+ .send-mail-modal-header{min-height:88px;gap:10px;padding:14px}
+ .send-mail-brand-mark{width:42px;height:42px;flex-basis:42px}
+ .send-mail-brand-copy{min-width:0}
+ .send-mail-brand-copy b{font-size:17px}
+ .send-mail-brand-copy small{font-size:7px}
+ .send-mail-header-divider{height:42px}
+ .send-mail-heading{gap:8px}
+ .send-mail-heading h2{font-size:19px}
+ .send-mail-heading p{font-size:9px;line-height:1.3}
+ .send-mail-heading>svg{width:19px}
+ .send-mail-close{width:30px;height:30px;flex-basis:30px}
+ .send-mail-modal-body{padding:10px 14px 14px}
+ .send-mail-field-row{grid-template-columns:86px minmax(0,1fr);gap:9px;padding:10px 0}
+ .send-mail-field-label{gap:7px;font-size:12px}
+ .send-mail-field-label svg{width:17px}
+ .send-mail-input,.send-mail-client-name{min-height:43px;padding:0 10px;font-size:11px}
+ .send-mail-client-controls{gap:7px}
+ .send-mail-copy-button{min-height:42px;padding:0 9px;font-size:10px}
+ .send-mail-client-note{margin-left:95px}
+ .send-mail-details-row{grid-template-columns:86px minmax(0,1fr) auto;gap:8px}
+ .send-mail-signature-label{grid-column:1/2;font-size:11px}
+ .send-mail-signature-status{grid-column:2/4;justify-self:start;min-height:32px}
+ .send-mail-summary{padding:12px 4px}
+ .send-mail-summary-item{gap:6px;padding:0 6px}
+ .send-mail-summary-item svg{width:20px}
+ .send-mail-summary-item span{font-size:9px}
+ .send-mail-summary-item b{font-size:15px}
+ .send-mail-modal-footer{padding:12px 14px 14px}
+ .send-mail-cancel-button,.send-mail-submit-button{min-height:43px;padding:0 12px;font-size:11px}
+ .send-mail-cancel-button{min-width:90px}
+ .send-mail-submit-button{min-width:175px}
+}
+@media(max-width:440px){
+ .send-mail-modal-header{flex-wrap:wrap}
+ .send-mail-header-divider{display:none}
+ .send-mail-heading{order:3;flex:1 1 100%;padding-left:3px}
+ .send-mail-close{position:absolute;right:19px;top:18px}
+ .send-mail-client-controls{flex-wrap:wrap}
+ .send-mail-copy-button{width:100%}
+ .send-mail-details-row{grid-template-columns:75px minmax(0,1fr)}
+ .send-mail-signature-label{grid-column:1/2}
+ .send-mail-signature-status{grid-column:2/3}
+ .send-mail-summary-item{flex-direction:column;text-align:center;gap:4px}
+ .send-mail-summary-item>div{align-items:center}
+ .send-mail-summary-item svg{width:22px}
+}
