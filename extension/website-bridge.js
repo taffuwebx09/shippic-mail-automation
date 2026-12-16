@@ -23,6 +23,40 @@ window.addEventListener("message", (event) => {
     return;
   }
 
+  if (data.type === "SEND_GMAIL_EMAIL" && data.payload && typeof data.payload === "object") {
+    window.postMessage({ source: "shippic-extension", type: "GMAIL_SEND_STARTED" }, window.location.origin);
+    try {
+      chrome.runtime.sendMessage({ type: "SEND_GMAIL_EMAIL", payload: data.payload }, (response) => {
+        if (chrome.runtime.lastError) {
+          window.postMessage({
+            source: "shippic-extension",
+            type: "GMAIL_SEND_ERROR",
+            message: "Extension connection failed: " + chrome.runtime.lastError.message + ". Reload the extension and website."
+          }, window.location.origin);
+        } else if (response?.email?.id) {
+          window.postMessage({
+            source: "shippic-extension",
+            type: "GMAIL_EMAIL_SENT",
+            email: response.email
+          }, window.location.origin);
+        } else {
+          window.postMessage({
+            source: "shippic-extension",
+            type: "GMAIL_SEND_ERROR",
+            message: response?.error || "Gmail did not confirm that the email was sent."
+          }, window.location.origin);
+        }
+      });
+    } catch {
+      window.postMessage({
+        source: "shippic-extension",
+        type: "GMAIL_SEND_ERROR",
+        message: "The extension context was refreshed. Reload the website tab and try again."
+      }, window.location.origin);
+    }
+    return;
+  }
+
   if (data.type === "CREATE_GMAIL_DRAFT" && data.payload && typeof data.payload === "object") {
     window.postMessage({ source: "shippic-extension", type: "GMAIL_DRAFT_STARTED" }, window.location.origin);
     try {
