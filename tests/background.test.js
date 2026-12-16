@@ -95,14 +95,14 @@ test("finds an image in a later message that repeats the same waybill", async ()
   assert.equal(urls.length, 1);
   assert.equal(urls[0].searchParams.has("orderBy"), false);
   assert.equal(urls[0].searchParams.get("filter"), 'createTime > "2026-11-10T01:00:00Z"');
-  assert.equal(urls[0].searchParams.get("pageSize"), "25");
+  assert.equal(urls[0].searchParams.get("pageSize"), "100");
 });
 
 test("stops before a different waybill, even if that message has an image", async () => {
   const api = loadBackground(async () => ({ ok: true, json: async () => ({
     messages: [
-      { name: "next-waybill", text: "Shipment 98765432101234", attachment: [uploadedImage] },
-      { name: "later-photo", text: "", attachment: [uploadedImage] }
+      { name: "next-waybill", createTime: "2026-11-10T01:00:01Z", text: "Shipment 98765432101234", attachment: [uploadedImage] },
+      { name: "later-photo", createTime: "2026-11-10T01:00:02Z", text: "", attachment: [uploadedImage] }
     ]
   }) }));
   const result = await api.findFollowingImageInSpace("token", "spaces/test",
