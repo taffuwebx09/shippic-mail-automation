@@ -66,7 +66,7 @@ window.addEventListener("message", (event) => {
         chatUrl: "https://chat.google.com/app/chat/AAAA88R6rOc"
       }, (response) => {
       if (chrome.runtime.lastError) {
-        window.postMessage({ source: "shippic-extension", type: "SEARCH_ERROR", message: "Extension connection failed: " + chrome.runtime.lastError.message + ". Reload this website tab after reloading the extension." }, window.location.origin);
+        window.postMessage({ source: "shippic-extension", type: "SEARCH_ERROR", waybill: data.waybill, message: "Extension connection failed: " + chrome.runtime.lastError.message + ". Reload this website tab after reloading the extension." }, window.location.origin);
       } else if (response?.result?.imageDataUrl) {
         const requestedWaybill = String(data.waybill || "").trim();
         const matchedWaybill = String(response.result.waybill || "").trim();
@@ -89,15 +89,16 @@ window.addEventListener("message", (event) => {
           durationMs: response.result.durationMs
         }, window.location.origin);
       } else if (response?.error) {
-        window.postMessage({ source: "shippic-extension", type: "SEARCH_ERROR", message: response.error }, window.location.origin);
+        window.postMessage({ source: "shippic-extension", type: "SEARCH_ERROR", waybill: data.waybill, message: response.error }, window.location.origin);
       } else {
-        window.postMessage({ source: "shippic-extension", type: "SEARCH_ERROR", message: "The extension returned an empty response. Inspect the MailPilot service worker in chrome://extensions, then reload this website tab." }, window.location.origin);
+        window.postMessage({ source: "shippic-extension", type: "SEARCH_ERROR", waybill: data.waybill, message: "The extension returned an empty response. Inspect the MailPilot service worker in chrome://extensions, then reload this website tab." }, window.location.origin);
       }
       });
     } catch (error) {
       window.postMessage({
         source: "shippic-extension",
         type: "SEARCH_ERROR",
+        waybill: data.waybill,
         message: "Extension context was refreshed while this tab was open. Reload this website tab and retry."
       }, window.location.origin);
     }
@@ -108,6 +109,6 @@ chrome.runtime.onMessage.addListener((message) => {
   if (message?.type === "SHIP_PIC_RESULT") {
     window.postMessage({ source: "shippic-extension", type: "SEARCH_RESULT", waybill: message.waybill, imageDataUrls: message.imageDataUrls || (message.imageDataUrl ? [message.imageDataUrl] : []), imageDataUrl: message.imageDataUrl, message: message.message }, window.location.origin);
   } else if (message?.type === "SHIP_PIC_ERROR") {
-    window.postMessage({ source: "shippic-extension", type: "SEARCH_ERROR", message: message.message }, window.location.origin);
+    window.postMessage({ source: "shippic-extension", type: "SEARCH_ERROR", waybill: message.waybill, message: message.message }, window.location.origin);
   }
 });
