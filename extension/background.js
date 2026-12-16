@@ -672,15 +672,15 @@ async function sendGmailEmail(payload) {
 function normalizeEmailRecipients(value, fieldLabel = "recipient") {
   const entries = Array.isArray(value)
     ? value
-    : String(value ?? "").split(/[\\n,;]+/);
+    : String(value ?? "").split(/[\n,;]+/);
   const unique = [];
 
   for (const entry of entries) {
     const enteredValue = String(entry ?? "").trim();
     if (!enteredValue) continue;
-    const bracketedAddress = enteredValue.match(/<\\s*([^<>]+?)\\s*>/);
+    const bracketedAddress = enteredValue.match(/<\s*([^<>]+?)\s*>/);
     const email = (bracketedAddress ? bracketedAddress[1] : enteredValue).trim();
-    if (!/^[^\\s@,;<>]+@[^\\s@,;<>]+\\.[^\\s@,;<>]+$/.test(email)) {
+    if (!/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(email)) {
       throw new Error("Invalid " + fieldLabel + " email address: " + enteredValue);
     }
     if (!unique.some((existing) => existing.toLowerCase() === email.toLowerCase())) {
