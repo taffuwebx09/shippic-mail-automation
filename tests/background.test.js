@@ -38,7 +38,9 @@ function loadBackground(fetchImpl = async () => { throw new Error("Unexpected fe
       findTargetSpace,
       buildGmailMimeMessage,
       htmlToPlainText,
-      createGmailDraft
+      createGmailDraft,
+      sendGmailEmail,
+      normalizeEmailRecipients
     };
   `, context);
   return context.__test;
@@ -326,6 +328,84 @@ test("builds a Gmail MIME draft with inline photos and CID references", () => {
   assert.match(decoded, /Content-Type: image\/jpeg/);
   assert.match(decoded, /AQIDBA==/);
   assert.match(htmlDecoded, /Waybill 12345678901234/);
+});
+
+test("builds the direct-send MIME message with To, CC and inline photos", () => {
+  const api = loadBackground();
+  const html = '<html><body><p>Hi Team</p><img alt="Shipment" src="data:image/jpeg;base64,AQIDBA=="></body></html>';
+  const raw = api.buildGmailMimeMessage(
+    "CS Call :: SNAPDEAL SURFACE",
+    html,
+    ["cc@example.com"],
+    ["to@example.com", "Ops Team <ops@example.com>"]
+  );
+  const decoded = Buffer.from(raw, "base64url").toString("utf8");
+  assert.match(decoded, /^To: <to@example\\.com>, <ops@example\\.com>$/m);
+  assert.match(decoded, /^Cc: <cc@example\\.com>$/m);
+  assert.match(decoded, /multipart\\/related/);
+  assert.match(decoded, /Content-ID: <shippic-image-1@mail-automation>/);
+});
+
+test("sends the approved message through Gmail messages.send without creating a draft", async () => {
+  const requests = [];
+  const context = {
+    chrome: {
+      identity: { getAuthToken: (_options, callback) => callback("test-token") }
+    },
+    URL, Blob, Uint8Array, TextEncoder, btoa,
+    fetch: async (url, options = {}) => {
+      requests.push({ url: String(url), options });
+      return {
+        ok: true,
+        json: async () => ({ id: "sent-message-123", threadId: "sent-thread-456" })
+      };
+    }
+  };
+  vm.createContext(context);
+  vm.runInContext(source + "globalThis.__send = sendGmailEmail;", context);
+  const email = await context.__send({
+    to: ["anjana.singh@delhivery.com"],
+    cc: ["lead@example.com", "anjana.singh@delhivery.com"],
+    subject: "CS Call :: SNAPDEAL SURFACE",
+    htmlBody: '<html><body><p>Hi Team</p><img src="data:image/jpeg;base64,AQIDBA=="></body></html>'
+  });
+
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].url, "https://gmail.googleapis.com/gmail/v1/users/me/messages/send");
+  assert.equal(requests[0].options.method, "POST");
+  const body = JSON.parse(requests[0].options.body);
+  assert.ok(body.raw);
+  assert.equal(body.message, undefined);
+  const decoded = Buffer.from(body.raw, "base64url").toString("utf8");
+  assert.match(decoded, /^To: <anjana\\.singh@delhivery\\.com>$/m);
+  assert.match(decoded, /^Cc: <lead@example\\.com>$/m);
+  assert.match(decoded, /Content-ID: <shippic-image-1@mail-automation>/);
+  assert.equal(email.id, "sent-message-123");
+  assert.equal(email.threadId, "sent-thread-456");
+  assert.deepEqual(Array.from(email.toRecipients), ["anjana.singh@delhivery.com"]);
+  assert.deepEqual(Array.from(email.ccRecipients), ["lead@example.com"]);
+});
+
+test("rejects invalid To recipients before calling Gmail", async () => {
+  let calls = 0;
+  const context = {
+    chrome: {
+      identity: { getAuthToken: (_options, callback) => callback("test-token") }
+    },
+    URL, Blob, Uint8Array, TextEncoder, btoa,
+    fetch: async () => { calls += 1; throw new Error("Gmail must not be called"); }
+  };
+  vm.createContext(context);
+  vm.runInContext(source + "globalThis.__send = sendGmailEmail;", context);
+  await assert.rejects(
+    () => context.__send({
+      to: ["not-an-email"],
+      subject: "Test",
+      htmlBody: "<html><body>Test</body></html>"
+    }),
+    /Invalid To email address/
+  );
+  assert.equal(calls, 0);
 });
 
 test("creates a Gmail draft with CC recipients, verifies them in Gmail and does not send", async () => {
