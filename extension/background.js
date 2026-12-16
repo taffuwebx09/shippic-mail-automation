@@ -376,7 +376,8 @@ async function createGmailDraft(payload) {
     throw new Error("The email body still contains an unfilled shipment placeholder. Add the Excel workbook and fetch shipment images first.");
   }
 
-  const rawMessage = buildGmailMimeMessage(subject, htmlBody);
+  const ccRecipients = normalizeCcRecipients(payload.cc);
+  const rawMessage = buildGmailMimeMessage(subject, htmlBody, ccRecipients);
   const token = await getOfficeAccountToken();
   const response = await fetch("https://gmail.googleapis.com/gmail/v1/users/me/drafts", {
     method: "POST",
@@ -423,7 +424,26 @@ async function createGmailDraft(payload) {
   };
 }
 
-function buildGmailMimeMessage(subject, htmlBody) {
+function normalizeCcRecipients(value) {
+  const recipients = Array.isArray(value) ? value : value == null || value === "" ? [] : [value];
+  const unique = [];
+
+  for (const recipient of recipients) {
+    const email = String(recipient ?? "").trim();
+    if (!email) continue;
+    if (!/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(email)) {
+      throw new Error("Invalid default CC email address: " + email);
+    }
+    if (!unique.some((existing) => existing.toLowerCase() === email.toLowerCase())) {
+      unique.push(email);
+    }
+  }
+
+  return unique;
+}
+
+function buildGmailMimeMessage(subject, htmlBody, ccRecipients = []) {
+  const cc = normalizeCcRecipients(ccRecipients);
   let html = htmlBody;
   const inlineImages = [];
   let totalImageBytes = 0;
@@ -456,6 +476,7 @@ function buildGmailMimeMessage(subject, htmlBody) {
   const parts = [
     "MIME-Version: 1.0",
     "Subject: " + encodeMimeHeader(subject),
+    ...(cc.length ? ["Cc: " + cc.join(", ")] : []),
     "Content-Type: multipart/related; boundary=\"" + relatedBoundary + "\"",
     "",
     "--" + relatedBoundary,
