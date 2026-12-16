@@ -393,8 +393,8 @@ export default function App() {
     }
 
     const subject = buildDraftSubject(subjectTemplate, subjectClientName);
-    const isHtml = /\\.(html?|xhtml)$/i.test(bodyFileName) ||
-      /<(?:html|body|p|div|br|table|span|strong|b|h[1-6])(?:\\s|>|\\/)/i.test(bodyTemplate);
+    const isHtml = /\.(html?|xhtml)$/i.test(bodyFileName) ||
+      /<(?:html|body|p|div|br|table|span|strong|b|h[1-6])(?:\s|>|\/)/i.test(bodyTemplate);
     const htmlBody = renderEmailBodyHtml(bodyTemplate, shipmentTableHtml, isHtml, shipmentImagesHtml, defaultSignature);
 
     setSendPayload({ htmlBody, cc: ccResult.recipients });
