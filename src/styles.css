@@ -540,3 +540,151 @@ button,input,textarea,select{font:inherit}
   .light-dashboard .ship-brand-mark img{width:38px!important;height:38px!important;min-width:38px!important;max-width:38px!important;min-height:38px!important;max-height:38px!important;flex-basis:38px!important}
   .light-dashboard .ship-brand-copy b{font-size:20px}
 }
+
+
+/* Multi-select client filter in the workbook toolbar */
+.light-dashboard .client-filter-dropdown{
+  position:relative;
+  display:inline-flex;
+  flex:0 0 auto;
+  z-index:12;
+}
+.light-dashboard .client-filter-trigger{
+  display:inline-flex;
+  align-items:center;
+  gap:6px;
+  min-height:31px;
+  max-width:230px;
+  padding:6px 9px;
+  border:1px solid #cbd9e9;
+  border-radius:8px;
+  background:#f8fbff;
+  color:#45617f;
+  font-size:9px;
+  font-weight:700;
+  white-space:nowrap;
+  cursor:pointer;
+  list-style:none;
+}
+.light-dashboard .client-filter-trigger::-webkit-details-marker{display:none}
+.light-dashboard .client-filter-trigger b{
+  max-width:125px;
+  overflow:hidden;
+  color:#176fc5;
+  text-overflow:ellipsis;
+}
+.light-dashboard .client-filter-dropdown[open] .client-filter-trigger{
+  border-color:#8bb9e8;
+  background:#eef6ff;
+  box-shadow:0 0 0 3px #2685e90e;
+}
+.light-dashboard .client-filter-menu{
+  position:absolute;
+  top:calc(100% + 8px);
+  left:0;
+  z-index:50;
+  width:min(340px,calc(100vw - 42px));
+  padding:12px;
+  border:1px solid #d9e3ef;
+  border-radius:12px;
+  background:#fff;
+  box-shadow:0 14px 36px rgba(28,52,82,.18);
+}
+.light-dashboard .client-filter-menu-head{
+  display:flex;
+  align-items:flex-start;
+  justify-content:space-between;
+  gap:10px;
+  padding-bottom:10px;
+  border-bottom:1px solid #edf1f6;
+}
+.light-dashboard .client-filter-menu-head>div:first-child{
+  display:flex;
+  flex-direction:column;
+  gap:4px;
+  min-width:0;
+}
+.light-dashboard .client-filter-menu-head strong{
+  color:#243852;
+  font-size:11px;
+}
+.light-dashboard .client-filter-menu-head small,
+.light-dashboard .client-filter-menu-footer small{
+  color:#8391a4;
+  font-size:9px;
+  line-height:1.4;
+}
+.light-dashboard .client-filter-menu-actions{
+  display:flex;
+  gap:5px;
+  flex:0 0 auto;
+}
+.light-dashboard .client-filter-menu-actions button{
+  padding:5px 7px;
+  border:1px solid #dbe5f0;
+  border-radius:6px;
+  background:#f8fbff;
+  color:#286db2;
+  font-size:9px;
+  font-weight:700;
+  cursor:pointer;
+}
+.light-dashboard .client-filter-menu-actions button:disabled{opacity:.45;cursor:not-allowed}
+.light-dashboard .client-filter-list{
+  display:flex;
+  flex-direction:column;
+  gap:2px;
+  max-height:230px;
+  overflow:auto;
+  padding:7px 0;
+}
+.light-dashboard .client-filter-option{
+  display:flex;
+  align-items:center;
+  gap:8px;
+  min-height:30px;
+  padding:5px 7px;
+  border-radius:6px;
+  color:#34475f;
+  font-size:10px;
+  cursor:pointer;
+}
+.light-dashboard .client-filter-option:hover{background:#f4f8fd}
+.light-dashboard .client-filter-option input{
+  width:14px;
+  height:14px;
+  margin:0;
+  accent-color:#247bd0;
+  cursor:pointer;
+}
+.light-dashboard .client-filter-option input:disabled{cursor:not-allowed}
+.light-dashboard .client-filter-option span{
+  flex:1;
+  min-width:0;
+  overflow-wrap:anywhere;
+}
+.light-dashboard .client-filter-option small{
+  min-width:22px;
+  padding:2px 5px;
+  border-radius:10px;
+  background:#f0f4f9;
+  color:#72839a;
+  font-size:9px;
+  text-align:center;
+}
+.light-dashboard .client-filter-menu-footer{
+  display:flex;
+  flex-direction:column;
+  gap:3px;
+  padding-top:9px;
+  border-top:1px solid #edf1f6;
+  color:#506681;
+  font-size:9px;
+  font-weight:700;
+}
+@media(max-width:620px){
+  .light-dashboard .client-filter-dropdown{width:100%}
+  .light-dashboard .client-filter-trigger{width:100%;max-width:none;justify-content:flex-start}
+  .light-dashboard .client-filter-trigger b{margin-left:auto;max-width:65%}
+  .light-dashboard .client-filter-menu{width:100%;max-width:100%}
+}
