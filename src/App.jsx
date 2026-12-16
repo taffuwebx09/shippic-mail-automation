@@ -582,14 +582,14 @@ export default function App() {
 
   return <div className="app-shell lookup-app dashboard-app light-dashboard" id="dashboard">
     <header className="ship-header">
-      <a className="ship-brand" href="#dashboard" aria-label="MailPilot Dashboard">
+      <a className="ship-brand" href="/" aria-label="MailPilot Dashboard">
         <span className="ship-brand-mark"><img src="/mailpilot-icon.png" alt="" width="42" height="42" /></span>
         <span className="ship-brand-copy"><b>MailPilot</b></span>
       </a>
       <nav className="ship-nav" aria-label="Main navigation">
-        <a className="ship-nav-active" href="#dashboard"><PanelTop size={16}/> Dashboard</a>
-        <a href="#email-configuration"><FileText size={16}/> Templates</a>
-        <a href="#mail-settings"><SettingsIcon size={16}/> Settings</a>
+        <a className={window.location.pathname.replace(/\/+$/, "") === "/settings" ? "" : "ship-nav-active"} href="/"><PanelTop size={16}/> Dashboard</a>
+        <a href="/#email-configuration"><FileText size={16}/> Templates</a>
+        <a className={window.location.pathname.replace(/\/+$/, "") === "/settings" ? "ship-nav-active" : ""} href="/settings"><SettingsIcon size={16}/> Settings</a>
       </nav>
       <div className="ship-header-status">
         <span className={"connection-status " + (connected ? "connected" : "disconnected")}><i/>{connected ? "Google Chat Connected" : "Extension Not Connected"}</span>
@@ -597,7 +597,76 @@ export default function App() {
       </div>
     </header>
 
-    <main className="ship-main">
+    {window.location.pathname.replace(/\/+$/, "") === "/settings" ? (
+      <main className="ship-main settings-page-main">
+        <section className="light-panel settings-panel" id="mail-settings">
+          <div className="light-panel-heading">
+            <span className="panel-heading-icon"><SettingsIcon size={20}/></span>
+            <div><h2>Mail Settings</h2><small>Set defaults that automatically apply to every new Gmail draft</small></div>
+            <span className="panel-step">03</span>
+          </div>
+          <div className="light-panel-content settings-content">
+            <div className="settings-grid">
+              <div className="settings-card">
+                <div className="settings-card-title"><Mail size={16}/><b>Default Email Signature</b></div>
+                <p>Automatically added at the end of every email, after the shipment table and photos.</p>
+                <textarea
+                  className="settings-textarea"
+                  rows={5}
+                  value={defaultSignature}
+                  onChange={(event) => { setDefaultSignature(event.target.value); markSettingsChanged(); }}
+                  placeholder={"Regards,\\nYour Name\\nOperations Team"}
+                />
+                <small className="settings-hint">Plain text is supported. Line breaks are preserved.</small>
+              </div>
+  
+              <div className="settings-card">
+                <div className="settings-card-title"><Users size={16}/><b>Default CC Team Emails</b></div>
+                <p>These addresses will be added to the Gmail draft's actual CC field every time.</p>
+                <textarea
+                  className="settings-textarea"
+                  rows={5}
+                  value={defaultCcText}
+                  onChange={(event) => { setDefaultCcText(event.target.value); markSettingsChanged(); }}
+                  placeholder={"team@example.com\\nlead@example.com"}
+                />
+                <small className="settings-hint">Paste one or more addresses separated by commas, semicolons or new lines.</small>
+                {parseCcRecipients(defaultCcText).invalid.length > 0 && <div className="settings-validation">{parseCcRecipients(defaultCcText).invalid.join(", ")} — invalid email address</div>}
+                <div className="settings-count">{parseCcRecipients(defaultCcText).recipients.length} valid CC recipient(s)</div>
+              </div>
+  
+              <div className="settings-card">
+                <div className="settings-card-title"><Table size={16}/><b>Shipment Table Header Colors</b></div>
+                <p>Choose the same header background and text color for all shipment columns in the email table.</p>
+                <div className="settings-color-controls">
+                  <label className="settings-color-field">
+                    <span>Header background</span>
+                    <div><input type="color" value={headerBackgroundColor} onChange={(event) => { setHeaderBackgroundColor(event.target.value); markSettingsChanged(); }}/><code>{headerBackgroundColor.toUpperCase()}</code></div>
+                  </label>
+                  <label className="settings-color-field">
+                    <span>Header text</span>
+                    <div><input type="color" value={headerTextColor} onChange={(event) => { setHeaderTextColor(event.target.value); markSettingsChanged(); }}/><code>{headerTextColor.toUpperCase()}</code></div>
+                  </label>
+                </div>
+                <div className="settings-header-preview" aria-label="Shipment table header color preview">
+                  {SHIPMENT_COLUMNS.map((column) => <span key={column.key} style={{ backgroundColor: headerBackgroundColor, color: headerTextColor }}>{column.label}</span>)}
+                </div>
+                <small className="settings-hint">Changes are shown in the email preview and included in every generated draft after saving.</small>
+              </div>
+            </div>
+  
+            <div className="settings-save-row">
+              <span className={"format-save-state " + (settingsSaved ? "saved" : "")}>
+                {settingsSaved ? <><CheckCircle2 size={14}/> Settings saved in this browser</> : "Unsaved settings changes"}
+              </span>
+              <button className="light-button light-button-primary" onClick={saveAppSettings}><Save size={15}/> Save Settings</button>
+            </div>
+            {settingsNotice && <div className="light-inline-notice" role="status">{settingsNotice}</div>}
+          </div>
+        </section>
+      </main>
+    ) : (
+      <main className="ship-main">
       <div className="dashboard-grid">
         <section className="light-panel email-config-panel" id="email-configuration">
           <div className="light-panel-heading">
@@ -757,71 +826,7 @@ export default function App() {
         </section>
       </div>
 
-      <section className="light-panel settings-panel" id="mail-settings">
-        <div className="light-panel-heading">
-          <span className="panel-heading-icon"><SettingsIcon size={20}/></span>
-          <div><h2>Mail Settings</h2><small>Set defaults that automatically apply to every new Gmail draft</small></div>
-          <span className="panel-step">03</span>
-        </div>
-        <div className="light-panel-content settings-content">
-          <div className="settings-grid">
-            <div className="settings-card">
-              <div className="settings-card-title"><Mail size={16}/><b>Default Email Signature</b></div>
-              <p>Automatically added at the end of every email, after the shipment table and photos.</p>
-              <textarea
-                className="settings-textarea"
-                rows={5}
-                value={defaultSignature}
-                onChange={(event) => { setDefaultSignature(event.target.value); markSettingsChanged(); }}
-                placeholder={"Regards,\\nYour Name\\nOperations Team"}
-              />
-              <small className="settings-hint">Plain text is supported. Line breaks are preserved.</small>
-            </div>
 
-            <div className="settings-card">
-              <div className="settings-card-title"><Users size={16}/><b>Default CC Team Emails</b></div>
-              <p>These addresses will be added to the Gmail draft's actual CC field every time.</p>
-              <textarea
-                className="settings-textarea"
-                rows={5}
-                value={defaultCcText}
-                onChange={(event) => { setDefaultCcText(event.target.value); markSettingsChanged(); }}
-                placeholder={"team@example.com\\nlead@example.com"}
-              />
-              <small className="settings-hint">Paste one or more addresses separated by commas, semicolons or new lines.</small>
-              {parseCcRecipients(defaultCcText).invalid.length > 0 && <div className="settings-validation">{parseCcRecipients(defaultCcText).invalid.join(", ")} — invalid email address</div>}
-              <div className="settings-count">{parseCcRecipients(defaultCcText).recipients.length} valid CC recipient(s)</div>
-            </div>
-
-            <div className="settings-card">
-              <div className="settings-card-title"><Table size={16}/><b>Shipment Table Header Colors</b></div>
-              <p>Choose the same header background and text color for all shipment columns in the email table.</p>
-              <div className="settings-color-controls">
-                <label className="settings-color-field">
-                  <span>Header background</span>
-                  <div><input type="color" value={headerBackgroundColor} onChange={(event) => { setHeaderBackgroundColor(event.target.value); markSettingsChanged(); }}/><code>{headerBackgroundColor.toUpperCase()}</code></div>
-                </label>
-                <label className="settings-color-field">
-                  <span>Header text</span>
-                  <div><input type="color" value={headerTextColor} onChange={(event) => { setHeaderTextColor(event.target.value); markSettingsChanged(); }}/><code>{headerTextColor.toUpperCase()}</code></div>
-                </label>
-              </div>
-              <div className="settings-header-preview" aria-label="Shipment table header color preview">
-                {SHIPMENT_COLUMNS.map((column) => <span key={column.key} style={{ backgroundColor: headerBackgroundColor, color: headerTextColor }}>{column.label}</span>)}
-              </div>
-              <small className="settings-hint">Changes are shown in the email preview and included in every generated draft after saving.</small>
-            </div>
-          </div>
-
-          <div className="settings-save-row">
-            <span className={"format-save-state " + (settingsSaved ? "saved" : "")}>
-              {settingsSaved ? <><CheckCircle2 size={14}/> Settings saved in this browser</> : "Unsaved settings changes"}
-            </span>
-            <button className="light-button light-button-primary" onClick={saveAppSettings}><Save size={15}/> Save Settings</button>
-          </div>
-          {settingsNotice && <div className="light-inline-notice" role="status">{settingsNotice}</div>}
-        </div>
-      </section>
 
       <section className="light-panel email-preview-panel" id="email-preview">
         <div className="light-panel-heading preview-panel-heading">
@@ -901,6 +906,7 @@ export default function App() {
       {draftUrl && <div className="draft-created-banner"><Mail size={16}/><span><b>Gmail draft ready:</b> {draftSubject}</span><a href={draftUrl} target="_blank" rel="noreferrer">Open Draft in Gmail <ExternalLink size={13}/></a></div>}
       {!connected && <div className="light-extension-note"><Puzzle size={17}/><span><b>Chrome Extension required.</b> Load the stable MailPilot extension in Chrome and refresh this dashboard to enable Google Chat image fetching.</span><a href="https://github.com/taffuwebx09/shippic-mail-automation/tree/main/extension" target="_blank" rel="noreferrer">Extension source <ExternalLink size={13}/></a></div>}
     </main>
+    )}
     <footer className="light-dashboard-footer"><span>MailPilot</span><span>Configure → Upload Workbook → Fetch Images → Preview</span></footer>
   </div>;
 }
