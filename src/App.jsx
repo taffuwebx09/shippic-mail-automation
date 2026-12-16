@@ -90,10 +90,14 @@ export default function App() {
   const [workbookSearch, setWorkbookSearch] = useState("");
   const [selectedClientKeys, setSelectedClientKeys] = useState([]);
   const [previewMode, setPreviewMode] = useState("full");
-  const [draftCreating, setDraftCreating] = useState(false);
-  const [draftUrl, setDraftUrl] = useState("");
-  const [draftId, setDraftId] = useState("");
-  const [draftSubject, setDraftSubject] = useState("");
+  const [emailSending, setEmailSending] = useState(false);
+  const [sendModalOpen, setSendModalOpen] = useState(false);
+  const [sendPayload, setSendPayload] = useState(null);
+  const [sendRecipientText, setSendRecipientText] = useState("");
+  const [sendSubject, setSendSubject] = useState("");
+  const [sendCopyClientName, setSendCopyClientName] = useState("");
+  const [sendModalError, setSendModalError] = useState("");
+  const [sendModalFeedback, setSendModalFeedback] = useState("");
 
   const [defaultSignature, setDefaultSignature] = useState(() => window.localStorage.getItem(SIGNATURE_KEY) || "");
   const [defaultCcText, setDefaultCcText] = useState(() => window.localStorage.getItem(DEFAULT_CC_KEY) || "");
@@ -196,7 +200,7 @@ export default function App() {
 
   const processingFinished = !batchRunning && imageResults.length > 0 && completedCount >= imageResults.length;
   const progressPercent = imageResults.length ? Math.round((completedCount / imageResults.length) * 100) : 0;
-  const draftDisabledReasons = [
+  const sendDisabledReasons = [
     !connected ? "Connect or reload the MailPilot Chrome extension" : "",
     !workbook ? "Upload the client workbook" : "",
     workbook && workbook.clientIndex >= 0 && selectedClientKeys.length === 0 ? "Select at least one client" : "",
@@ -205,8 +209,8 @@ export default function App() {
     !subjectTemplate.trim() ? "Enter a Subject Format" : "",
     !bodyTemplate.trim() ? "Enter an Email Body Format" : ""
   ].filter(Boolean);
-  const draftReady = draftDisabledReasons.length === 0 && !draftCreating;
-  const nextDraftRequirement = draftDisabledReasons[0] || "";
+  const sendReady = sendDisabledReasons.length === 0 && !emailSending && !sendModalOpen;
+  const nextSendRequirement = sendDisabledReasons[0] || "";
   const missingTableColumns = SHIPMENT_COLUMNS.filter((column) =>
     !Number.isInteger(Number(fieldMapping[column.key])) || Number(fieldMapping[column.key]) < 0
   );
@@ -281,40 +285,31 @@ export default function App() {
       }
       if (data.type === "SEARCH_STARTED") return;
 
-      if (data.type === "GMAIL_DRAFT_STARTED") {
-        setDraftCreating(true);
+      if (data.type === "GMAIL_SEND_STARTED") {
+        setEmailSending(true);
+        setSendModalError("");
         return;
       }
-      if (data.type === "GMAIL_DRAFT_CREATED") {
-        setDraftCreating(false);
-        setDraftUrl(data.draft?.url || "");
-        setDraftId(data.draft?.id || "");
-        setDraftSubject(data.draft?.subject || "");
-        const ccCount = Array.isArray(data.draft?.ccRecipients) ? data.draft.ccRecipients.length : 0;
-        const ccMessage = ccCount === 0
-          ? " No default CC recipients were configured."
-          : data.draft?.ccVerified === true
-            ? " Gmail confirmed " + ccCount + " CC recipient(s)."
-            : data.draft?.ccVerified === false
-              ? " Warning: Gmail did not retain the configured CC recipients. Check the CC row before sending."
-              : " " + ccCount + " CC recipient(s) were added; Gmail could not verify them.";
-        const composerMessage = data.draft?.composerOpened === false
-          ? " Gmail opened Drafts as a fallback; open the saved draft there."
-          : " The created email was opened in Gmail's compose window.";
-        setNotice({ kind: data.draft?.ccVerified === false || data.draft?.composerOpened === false ? "error" : "success", text: "Gmail draft created." + ccMessage + composerMessage + " Add the main recipient, review the email and photos, then press Send manually." });
+      if (data.type === "GMAIL_EMAIL_SENT") {
+        setEmailSending(false);
+        setSendModalOpen(false);
+        setSendPayload(null);
+        setSendRecipientText("");
+        setSendModalError("");
+        const recipients = Array.isArray(data.email?.toRecipients) ? data.email.toRecipients : [];
+        const ccCount = Array.isArray(data.email?.ccRecipients) ? data.email.ccRecipients.length : 0;
+        setNotice({
+          kind: "success",
+          text: "Email sent successfully to " + recipients.length + " recipient(s)." +
+            (ccCount ? " " + ccCount + " CC recipient(s) included." : "") +
+            " Subject: " + (data.email?.subject || "Email sent")
+        });
         return;
       }
-      if (data.type === "GMAIL_DRAFT_OPENED") {
-        setNotice({ kind: "success", text: "The selected Gmail draft was opened in the compose window." });
-        return;
-      }
-      if (data.type === "GMAIL_DRAFT_OPEN_ERROR") {
-        setNotice({ kind: "error", text: data.message || "Could not open the Gmail draft compose window." });
-        return;
-      }
-      if (data.type === "GMAIL_DRAFT_ERROR") {
-        setDraftCreating(false);
-        setNotice({ kind: "error", text: data.message || "Could not create the Gmail draft." });
+      if (data.type === "GMAIL_SEND_ERROR") {
+        setEmailSending(false);
+        setSendModalError(data.message || "Gmail could not send the email.");
+        setNotice({ kind: "error", text: data.message || "Gmail could not send the email." });
         return;
       }
 
@@ -346,37 +341,51 @@ export default function App() {
     };
   }, []);
 
-  const openDraftInGmail = (event) => {
-    event.preventDefault();
-    if (!draftId) return;
-    window.postMessage({
-      source: "shippic-web",
-      type: "OPEN_GMAIL_DRAFT",
-      draftId
-    }, window.location.origin);
+  const closeSendMailModal = () => {
+    if (emailSending) return;
+    setSendModalOpen(false);
+    setSendPayload(null);
+    setSendModalError("");
+    setSendModalFeedback("");
   };
 
-  const generateGmailDraft = () => {
+  const copyModalClientName = async () => {
+    const value = String(sendCopyClientName || selectedClientNames[0] || "").trim();
+    if (!value) {
+      setSendModalError("No client name is available to copy. Check the workbook's Client column.");
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(value);
+      setSendModalFeedback("Client name copied.");
+      setSendModalError("");
+    } catch {
+      setSendModalError("Clipboard access was blocked. Select and copy the client name manually.");
+    }
+  };
+
+  const openSendMailModal = () => {
     if (!connected) {
       setNotice({ kind: "error", text: "MailPilot extension is not connected. Reload the extension and refresh this dashboard." });
       return;
     }
     if (!workbook) {
-      setNotice({ kind: "error", text: "Upload the client workbook before generating an email draft." });
+      setNotice({ kind: "error", text: "Upload the client workbook before generating an email." });
       return;
     }
     if (!processingFinished) {
-      setNotice({ kind: "error", text: "Complete image fetching for the workbook before generating the Gmail draft." });
+      setNotice({ kind: "error", text: "Complete image fetching for the workbook before generating the email." });
       return;
     }
     if (!foundImageCount) {
-      setNotice({ kind: "error", text: "No shipment images were found. Fetch at least one image before generating the draft." });
+      setNotice({ kind: "error", text: "No shipment images were found. Fetch at least one image before generating the email." });
       return;
     }
     if (!subjectTemplate.trim() || !bodyTemplate.trim()) {
-      setNotice({ kind: "error", text: "Set both Subject Format and Email Body Format before generating the Gmail draft." });
+      setNotice({ kind: "error", text: "Set both Subject Format and Email Body Format before generating the email." });
       return;
     }
+
     const ccResult = parseCcRecipients(defaultCcText);
     if (ccResult.invalid.length) {
       setNotice({ kind: "error", text: "Fix invalid default CC email address(es) in Settings: " + ccResult.invalid.join(", ") });
@@ -384,18 +393,53 @@ export default function App() {
     }
 
     const subject = buildDraftSubject(subjectTemplate, subjectClientName);
-    const isHtml = /\.(html?|xhtml)$/i.test(bodyFileName) ||
-      /<(?:html|body|p|div|br|table|span|strong|b|h[1-6])(?:\s|>|\/)/i.test(bodyTemplate);
+    const isHtml = /\\.(html?|xhtml)$/i.test(bodyFileName) ||
+      /<(?:html|body|p|div|br|table|span|strong|b|h[1-6])(?:\\s|>|\\/)/i.test(bodyTemplate);
     const htmlBody = renderEmailBodyHtml(bodyTemplate, shipmentTableHtml, isHtml, shipmentImagesHtml, defaultSignature);
-    setDraftCreating(true);
-    setDraftUrl("");
-    setDraftId("");
-    setDraftSubject(subject);
-    setNotice({ kind: "info", text: "Creating your Gmail draft with the shipment table and " + foundImageCount + " inline photos. Nothing will be sent automatically." });
+
+    setSendPayload({ htmlBody, cc: ccResult.recipients });
+    setSendRecipientText("");
+    setSendSubject(subject);
+    setSendCopyClientName(selectedClientNames[0] || "");
+    setSendModalError("");
+    setSendModalFeedback("");
+    setSendModalOpen(true);
+  };
+
+  const sendPreparedEmail = () => {
+    if (emailSending) return;
+    const toResult = parseCcRecipients(sendRecipientText);
+    if (!toResult.recipients.length || toResult.invalid.length) {
+      setSendModalError(toResult.invalid.length
+        ? "Check the recipient email address(es): " + toResult.invalid.join(", ")
+        : "Enter at least one recipient email address in the To field.");
+      return;
+    }
+    if (!sendSubject.trim()) {
+      setSendModalError("Email subject cannot be empty.");
+      return;
+    }
+    if (!sendPayload?.htmlBody) {
+      setSendModalError("Email content is missing. Close this window and generate the email again.");
+      return;
+    }
+    if (!connected) {
+      setSendModalError("MailPilot extension is disconnected. Reload the extension and refresh this page.");
+      return;
+    }
+
+    setEmailSending(true);
+    setSendModalError("");
+    setNotice({ kind: "info", text: "Sending the reviewed email through Gmail…" });
     window.postMessage({
       source: "shippic-web",
-      type: "CREATE_GMAIL_DRAFT",
-      payload: { subject, htmlBody, cc: ccResult.recipients }
+      type: "SEND_GMAIL_EMAIL",
+      payload: {
+        to: toResult.recipients,
+        subject: sendSubject.trim(),
+        htmlBody: sendPayload.htmlBody,
+        cc: sendPayload.cc || []
+      }
     }, window.location.origin);
   };
 
@@ -513,9 +557,6 @@ export default function App() {
     setSelectedClientKeys(nextSelection);
     setImageResults([]);
     setCompletedCount(0);
-    setDraftUrl("");
-    setDraftId("");
-    setDraftSubject("");
     setNotice({
       kind: "info",
       text: nextSelection.length
@@ -937,30 +978,159 @@ export default function App() {
             <span className="dock-status-dot running"/>
             <b>Fetching {progressPercent}%</b>
             <small>{activeWaybill || "Processing Waybills"}</small>
-          </> : draftReady ? <>
+          </> : sendReady ? <>
             <span className="dock-status-dot done"/>
-            <b>Ready to Draft</b>
-            <small>Gmail draft · Manual send</small>
+            <b>Ready to Send</b>
+            <small>Review details · Direct Gmail send</small>
           </> : <>
             <span className="dock-status-dot waiting"/>
             <b>{!connected ? "Extension Not Connected" : "Setup Required"}</b>
-            <small>{nextDraftRequirement || "Complete email setup"}</small>
+            <small>{nextSendRequirement || "Complete email setup"}</small>
           </>}
         </div>
         <div className="dock-actions">
           <button
             className="light-button light-button-generate dock-generate-button"
-            onClick={generateGmailDraft}
-            disabled={!draftReady}
-            title={draftReady ? "Create a Gmail draft. Review it and click Send manually." : "Next step: " + (nextDraftRequirement || "Complete the required setup.")}
+            onClick={openSendMailModal}
+            disabled={!sendReady}
+            title={sendReady ? "Review the final email details before sending directly through Gmail." : "Next step: " + (nextSendRequirement || "Complete the required setup.")}
           >
-            {draftCreating ? <><RefreshCw size={17} className="spin-icon"/> Creating Draft…</> : <><Send size={17}/><span>Generate Email</span><ChevronDown size={16}/></>}
+            {emailSending ? <><RefreshCw size={17} className="spin-icon"/> Sending Email…</> : <><Send size={17}/><span>Generate Email</span><ChevronDown size={16}/></>}
           </button>
         </div>
       </section>
 
+      {sendModalOpen && (
+        <div
+          className="send-mail-backdrop"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) closeSendMailModal();
+          }}
+        >
+          <section
+            className="send-mail-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="send-mail-title"
+            onMouseDown={(event) => event.stopPropagation()}
+          >
+            <header className="send-mail-modal-header">
+              <div className="send-mail-brand-mark"><Mail size={25}/></div>
+              <div className="send-mail-brand-copy">
+                <b>MailPilot</b>
+                <small>SHIPMENT MAIL AUTOMATION</small>
+              </div>
+              <span className="send-mail-header-divider"/>
+              <div className="send-mail-heading">
+                <Send size={25}/>
+                <div>
+                  <h2 id="send-mail-title">Send Mail</h2>
+                  <p>Review details and send email directly to the client</p>
+                </div>
+              </div>
+              <button className="send-mail-close" type="button" onClick={closeSendMailModal} disabled={emailSending} aria-label="Close send mail popup"><X size={22}/></button>
+            </header>
+
+            <div className="send-mail-modal-body">
+              <div className="send-mail-field-row">
+                <div className="send-mail-field-label"><Users size={21}/> <span>Client</span></div>
+                <div className="send-mail-client-controls">
+                  {selectedClientNames.length > 1 ? (
+                    <select
+                      className="send-mail-input send-mail-client-select"
+                      value={sendCopyClientName}
+                      onChange={(event) => { setSendCopyClientName(event.target.value); setSendModalFeedback(""); }}
+                    >
+                      {selectedClientNames.map((name) => <option value={name} key={name}>{name}</option>)}
+                    </select>
+                  ) : (
+                    <div className="send-mail-client-name">{selectedClientNames[0] || "Client column not detected"}</div>
+                  )}
+                  <button className="send-mail-copy-button" type="button" onClick={copyModalClientName} disabled={!sendCopyClientName && !selectedClientNames.length}>
+                    <Copy size={16}/> Copy Client Name
+                  </button>
+                </div>
+              </div>
+              {selectedClientNames.length > 1 && (
+                <p className="send-mail-client-note">
+                  This email includes all {selectedClientNames.length} selected clients and their shipment details. Choose any client above to copy its name.
+                </p>
+              )}
+
+              <div className="send-mail-field-row">
+                <label className="send-mail-field-label" htmlFor="send-mail-to"><Mail size={21}/> <span>To</span></label>
+                <div className="send-mail-field-control">
+                  <input
+                    id="send-mail-to"
+                    className="send-mail-input send-mail-to-input"
+                    type="text"
+                    value={sendRecipientText}
+                    onChange={(event) => { setSendRecipientText(event.target.value); setSendModalError(""); }}
+                    placeholder="Enter recipient email(s)"
+                    autoComplete="off"
+                    spellCheck={false}
+                  />
+                  <small>Paste one or more email IDs, separated by commas or new lines.</small>
+                </div>
+              </div>
+
+              <div className="send-mail-field-row">
+                <label className="send-mail-field-label" htmlFor="send-mail-subject"><FileText size={21}/> <span>Subject</span></label>
+                <div className="send-mail-field-control">
+                  <input
+                    id="send-mail-subject"
+                    className="send-mail-input"
+                    type="text"
+                    value={sendSubject}
+                    onChange={(event) => { setSendSubject(event.target.value); setSendModalError(""); }}
+                    placeholder="Email subject"
+                  />
+                </div>
+              </div>
+
+              <div className="send-mail-details-row">
+                <div className="send-mail-field-label"><Rows3 size={21}/> <span>CC</span></div>
+                <div className="send-mail-cc-value" title={(sendPayload?.cc || []).join(", ")}>
+                  {(sendPayload?.cc || []).length} saved email(s)
+                </div>
+                <div className="send-mail-signature-label">
+                  <FileText size={21}/> <b>Signature</b>
+                </div>
+                <div className={"send-mail-signature-status " + (defaultSignature.trim() ? "included" : "missing")}>
+                  {defaultSignature.trim() ? <><CheckCircle2 size={15}/> Included</> : "Not configured"}
+                </div>
+              </div>
+
+              <div className="send-mail-summary">
+                <div className="send-mail-summary-item">
+                  <Package size={27}/>
+                  <div><span>Shipments</span><b>{filteredWorkbookRows.length.toLocaleString()}</b></div>
+                </div>
+                <div className="send-mail-summary-item">
+                  <ImageIcon size={27}/>
+                  <div><span>Inline Photos</span><b>{foundImageCount.toLocaleString()}</b></div>
+                </div>
+                <div className="send-mail-summary-item">
+                  <Users size={27}/>
+                  <div><span>Clients</span><b>{Math.max(selectedClientNames.length, 1)}</b></div>
+                </div>
+              </div>
+
+              {sendModalFeedback && <div className="send-mail-feedback"><CheckCircle2 size={14}/>{sendModalFeedback}</div>}
+              {sendModalError && <div className="send-mail-error" role="alert"><AlertCircle size={15}/>{sendModalError}</div>}
+            </div>
+
+            <footer className="send-mail-modal-footer">
+              <button className="send-mail-cancel-button" type="button" onClick={closeSendMailModal} disabled={emailSending}>Cancel</button>
+              <button className="send-mail-submit-button" type="button" onClick={sendPreparedEmail} disabled={emailSending || !sendPayload}>
+                {emailSending ? <><RefreshCw size={18} className="spin-icon"/> Sending Email…</> : <><Send size={19}/> Send Email</>}
+              </button>
+            </footer>
+          </section>
+        </div>
+      )}
+
       {notice.text && <div className={"light-global-notice " + notice.kind} role="status"><Sparkles size={15}/><span>{notice.text}</span></div>}
-      {draftUrl && <div className="draft-created-banner"><Mail size={16}/><span><b>Gmail draft ready:</b> {draftSubject}</span><a href={draftUrl} onClick={openDraftInGmail}>Open Draft in Gmail <ExternalLink size={13}/></a></div>}
       {!connected && <div className="light-extension-note"><Puzzle size={17}/><span><b>Chrome Extension required.</b> Load the stable MailPilot extension in Chrome and refresh this dashboard to enable Google Chat image fetching.</span><a href="https://github.com/taffuwebx09/shippic-mail-automation/tree/main/extension" target="_blank" rel="noreferrer">Extension source <ExternalLink size={13}/></a></div>}
     </main>
     )}
