@@ -4,6 +4,13 @@ const MAX_IMAGE_BYTES = 12 * 1024 * 1024;
 const MAX_IMAGES_PER_WAYBILL = 2;
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (message?.type === "SEND_GMAIL_EMAIL") {
+    sendGmailEmail(message.payload || {})
+      .then((email) => sendResponse({ email }))
+      .catch((error) => sendResponse({ error: error?.message || "Could not send the email." }));
+    return true;
+  }
+
   if (message?.type === "CREATE_GMAIL_DRAFT") {
     createGmailDraft(message.payload || {})
       .then((draft) => sendResponse({ draft }))
@@ -605,8 +612,88 @@ function normalizeCcRecipients(value) {
   return unique;
 }
 
-function buildGmailMimeMessage(subject, htmlBody, ccRecipients = []) {
+async function sendGmailEmail(payload) {
+  const subject = String(payload.subject || "").replace(/[\r\n]+/g, " ").trim();
+  const htmlBody = String(payload.htmlBody || "");
+  if (!subject) throw new Error("Email subject is empty.");
+  if (!htmlBody || !/<html[\s>]/i.test(htmlBody)) throw new Error("Email body is empty or invalid.");
+  if (/\{\{\s*(SHIPMENT_TABLE|SHIPMENT_IMAGES)\s*\}\}/i.test(htmlBody)) {
+    throw new Error("The email still contains an unfilled shipment placeholder. Complete the shipment preview before sending.");
+  }
+
+  const toRecipients = normalizeEmailRecipients(payload.to, "To");
+  if (!toRecipients.length) throw new Error("Enter at least one valid To email address.");
+  const ccRecipients = normalizeCcRecipients(payload.cc)
+    .filter((email) => !toRecipients.some((to) => to.toLowerCase() === email.toLowerCase()));
+
+  const rawMessage = buildGmailMimeMessage(subject, htmlBody, ccRecipients, toRecipients);
+  const token = await getOfficeAccountToken();
+  const response = await fetch("https://gmail.googleapis.com/gmail/v1/users/me/messages/send", {
+    method: "POST",
+    headers: {
+      Authorization: "Bearer " + token,
+      "Content-Type": "application/json",
+      Accept: "application/json"
+    },
+    body: JSON.stringify({ raw: rawMessage })
+  });
+
+  if (!response.ok) {
+    const body = await response.text().catch(() => "");
+    let detail = body;
+    try { detail = JSON.parse(body).error?.message || body; } catch {}
+    if (response.status === 401) {
+      throw new Error("Gmail authorization expired. Reload the MailPilot extension and authorize Gmail Compose permission again.");
+    }
+    if (response.status === 403) {
+      throw new Error("Gmail denied direct sending (403). Confirm Gmail API is enabled and the extension has the gmail.compose permission. " + detail);
+    }
+    if (response.status === 400 && /recipient|address|to:/i.test(detail)) {
+      throw new Error("Gmail rejected the recipient address. Check the To email ID and try again. " + detail);
+    }
+    throw new Error("Gmail could not send this email (" + response.status + "): " + detail);
+  }
+
+  const sentMessage = await response.json();
+  if (!sentMessage?.id) {
+    throw new Error("Gmail did not confirm that the message was sent. Check the Gmail Sent folder before retrying.");
+  }
+
+  return {
+    id: sentMessage.id,
+    threadId: sentMessage.threadId || "",
+    subject,
+    toRecipients,
+    ccRecipients,
+    sentUrl: "https://mail.google.com/mail/u/0/#sent/" + encodeURIComponent(sentMessage.id)
+  };
+}
+
+function normalizeEmailRecipients(value, fieldLabel = "recipient") {
+  const entries = Array.isArray(value)
+    ? value
+    : String(value ?? "").split(/[\\n,;]+/);
+  const unique = [];
+
+  for (const entry of entries) {
+    const enteredValue = String(entry ?? "").trim();
+    if (!enteredValue) continue;
+    const bracketedAddress = enteredValue.match(/<\\s*([^<>]+?)\\s*>/);
+    const email = (bracketedAddress ? bracketedAddress[1] : enteredValue).trim();
+    if (!/^[^\\s@,;<>]+@[^\\s@,;<>]+\\.[^\\s@,;<>]+$/.test(email)) {
+      throw new Error("Invalid " + fieldLabel + " email address: " + enteredValue);
+    }
+    if (!unique.some((existing) => existing.toLowerCase() === email.toLowerCase())) {
+      unique.push(email);
+    }
+  }
+
+  return unique;
+}
+
+function buildGmailMimeMessage(subject, htmlBody, ccRecipients = [], toRecipients = []) {
   const cc = normalizeCcRecipients(ccRecipients);
+  const to = normalizeEmailRecipients(toRecipients, "To");
   let html = htmlBody;
   const inlineImages = [];
   let totalImageBytes = 0;
@@ -639,6 +726,7 @@ function buildGmailMimeMessage(subject, htmlBody, ccRecipients = []) {
   const parts = [
     "MIME-Version: 1.0",
     "Subject: " + encodeMimeHeader(subject),
+    ...(to.length ? ["To: " + to.map((email) => "<" + email + ">").join(", ")] : []),
     ...(cc.length ? ["Cc: " + cc.map((email) => "<" + email + ">").join(", ")] : []),
     "Content-Type: multipart/related; boundary=\"" + relatedBoundary + "\"",
     "",
