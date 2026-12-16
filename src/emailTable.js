@@ -56,10 +56,16 @@ export const SHIPMENT_COLUMN_WIDTHS = {
   lostLocation: 102
 };
 
-export function buildShipmentTableHtml(rows = [], mapping = {}) {
+export function buildShipmentTableHtml(rows = [], mapping = {}, headerColors = {}) {
   const border = "1px solid #111111";
+  const headerBackgroundColor = /^#[0-9a-f]{6}$/i.test(String(headerColors.background || ""))
+    ? String(headerColors.background)
+    : "#c6d9f1";
+  const headerTextColor = /^#[0-9a-f]{6}$/i.test(String(headerColors.text || ""))
+    ? String(headerColors.text)
+    : "#111111";
   const headerStyle = [
-    "background-color:#c6d9f1","color:#111111","font-family:Arial,Helvetica,sans-serif",
+    "background-color:" + headerBackgroundColor,"color:" + headerTextColor,"font-family:Arial,Helvetica,sans-serif",
     "font-size:11px","font-weight:700","line-height:1.25","text-align:center","vertical-align:middle",
     "padding:7px 6px","border:" + border,"white-space:normal","word-break:normal",
     "overflow-wrap:anywhere"
@@ -131,7 +137,7 @@ export function buildShipmentImagesHtml(imageResults = []) {
   }).join("");
 }
 
-export function renderEmailBodyHtml(bodyTemplate = "", tableHtml = "", isHtml = false, imagesHtml = "") {
+export function renderEmailBodyHtml(bodyTemplate = "", tableHtml = "", isHtml = false, imagesHtml = "", signature = "") {
   const source = String(bodyTemplate ?? "");
   const tablePattern = /\{\{\s*SHIPMENT_TABLE\s*\}\}/gi;
   const imagePattern = /\{\{\s*SHIPMENT_IMAGES\s*\}\}/gi;
@@ -152,6 +158,14 @@ export function renderEmailBodyHtml(bodyTemplate = "", tableHtml = "", isHtml = 
     body = body.replace(imagePattern, imagesHtml);
   } else if (imagesHtml) {
     body += (body ? "<br><br>" : "") + imagesHtml;
+  }
+
+  const signatureText = String(signature ?? "").trim();
+  if (signatureText) {
+    const signatureHtml = escapeHtml(signatureText).replace(/\r\n|\r|\n/g, "<br>");
+    body += (body ? "<br><br>" : "") +
+      '<div style="margin-top:14px;color:#46566d;font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:1.5;">' +
+      signatureHtml + "</div>";
   }
 
   return '<!doctype html><html><head><meta charset="utf-8">' +
