@@ -8,6 +8,21 @@ window.addEventListener("message", (event) => {
     return;
   }
 
+  if (data.type === "OPEN_GMAIL_DRAFT" && typeof data.draftId === "string" && data.draftId.trim()) {
+    chrome.runtime.sendMessage({ type: "OPEN_GMAIL_DRAFT", draftId: data.draftId }, (response) => {
+      if (chrome.runtime.lastError || response?.error || response?.opened === false) {
+        window.postMessage({
+          source: "shippic-extension",
+          type: "GMAIL_DRAFT_OPEN_ERROR",
+          message: response?.error || chrome.runtime.lastError?.message || "Gmail opened the Drafts folder, but could not focus the selected compose window."
+        }, window.location.origin);
+      } else {
+        window.postMessage({ source: "shippic-extension", type: "GMAIL_DRAFT_OPENED" }, window.location.origin);
+      }
+    });
+    return;
+  }
+
   if (data.type === "CREATE_GMAIL_DRAFT" && data.payload && typeof data.payload === "object") {
     window.postMessage({ source: "shippic-extension", type: "GMAIL_DRAFT_STARTED" }, window.location.origin);
     try {
