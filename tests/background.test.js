@@ -340,9 +340,9 @@ test("builds the direct-send MIME message with To, CC and inline photos", () => 
     ["to@example.com", "Ops Team <ops@example.com>"]
   );
   const decoded = Buffer.from(raw, "base64url").toString("utf8");
-  assert.match(decoded, /^To: <to@example\\.com>, <ops@example\\.com>$/m);
-  assert.match(decoded, /^Cc: <cc@example\\.com>$/m);
-  assert.match(decoded, /multipart\\/related/);
+  assert.match(decoded, /^To: <to@example\.com>, <ops@example\.com>$/m);
+  assert.match(decoded, /^Cc: <cc@example\.com>$/m);
+  assert.match(decoded, /multipart\/related/);
   assert.match(decoded, /Content-ID: <shippic-image-1@mail-automation>/);
 });
 
@@ -377,8 +377,8 @@ test("sends the approved message through Gmail messages.send without creating a 
   assert.ok(body.raw);
   assert.equal(body.message, undefined);
   const decoded = Buffer.from(body.raw, "base64url").toString("utf8");
-  assert.match(decoded, /^To: <anjana\\.singh@delhivery\\.com>$/m);
-  assert.match(decoded, /^Cc: <lead@example\\.com>$/m);
+  assert.match(decoded, /^To: <anjana\.singh@delhivery\.com>$/m);
+  assert.match(decoded, /^Cc: <lead@example\.com>$/m);
   assert.match(decoded, /Content-ID: <shippic-image-1@mail-automation>/);
   assert.equal(email.id, "sent-message-123");
   assert.equal(email.threadId, "sent-thread-456");
