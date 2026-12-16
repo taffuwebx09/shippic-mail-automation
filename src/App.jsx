@@ -162,8 +162,6 @@ export default function App() {
 
   const processingFinished = !batchRunning && imageResults.length > 0 && completedCount >= imageResults.length;
   const progressPercent = imageResults.length ? Math.round((completedCount / imageResults.length) * 100) : 0;
-  const draftReady = draftDisabledReasons.length === 0 && !draftCreating;
-  const nextDraftRequirement = draftDisabledReasons[0] || "";
   const draftDisabledReasons = [
     !connected ? "Connect or reload the MailPilot Chrome extension" : "",
     !workbook ? "Upload the client workbook" : "",
@@ -172,6 +170,8 @@ export default function App() {
     !subjectTemplate.trim() ? "Enter a Subject Format" : "",
     !bodyTemplate.trim() ? "Enter an Email Body Format" : ""
   ].filter(Boolean);
+  const draftReady = draftDisabledReasons.length === 0 && !draftCreating;
+  const nextDraftRequirement = draftDisabledReasons[0] || "";
   const missingTableColumns = SHIPMENT_COLUMNS.filter((column) =>
     !Number.isInteger(Number(fieldMapping[column.key])) || Number(fieldMapping[column.key]) < 0
   );
