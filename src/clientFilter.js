@@ -39,3 +39,25 @@ export function filterRowsByClients(rows, clientIndex, selectedClientKeys) {
 
   return rows.filter((row) => selected.has(normalizeClientKey(row?.[clientIndex])));
 }
+
+export function getValidWaybillsForClients(rows, clientIndex, waybillIndex, selectedClientKeys) {
+  if (!Number.isInteger(waybillIndex) || waybillIndex < 0) return [];
+
+  const filteredRows = filterRowsByClients(rows, clientIndex, selectedClientKeys);
+  const seen = new Set();
+  const waybills = [];
+
+  for (const row of filteredRows) {
+    const waybill = String(row?.[waybillIndex] ?? "")
+      .trim()
+      .replace(/^'+/, "")
+      .replace(/\\s+/g, "");
+
+    if (/^\\d{8,25}$/.test(waybill) && !seen.has(waybill)) {
+      seen.add(waybill);
+      waybills.push(waybill);
+    }
+  }
+
+  return waybills;
+}
