@@ -390,7 +390,7 @@ test("adds configured default team addresses to the Gmail Cc header", () => {
     ["team@example.com", "lead@example.com", "TEAM@example.com"]
   );
   const decoded = Buffer.from(encoded, "base64url").toString("utf8");
-  assert.match(decoded, /^Cc: team@example\.com, lead@example\.com$/m);
+  assert.match(decoded, /^Cc: <team@example\.com>, <lead@example\.com>$/m);
 });
 
 test("accepts copied Gmail contacts in Name <email> format for CC", () => {
