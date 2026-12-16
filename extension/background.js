@@ -11,6 +11,19 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true;
   }
 
+  if (message?.type === "OPEN_GMAIL_DRAFT") {
+    const draftId = String(message.draftId || "").trim();
+    if (!draftId) {
+      sendResponse({ error: "A valid Gmail Draft ID is required." });
+      return;
+    }
+
+    openGmailDraftInComposer(draftId)
+      .then((opened) => sendResponse({ opened }))
+      .catch((error) => sendResponse({ error: error?.message || "Could not open the Gmail draft." }));
+    return true;
+  }
+
   if (message?.type === "SEARCH_WAYBILL") {
     const waybill = String(message.waybill || "").trim().replace(/^'+/, "");
     if (!/^\d{8,25}$/.test(waybill)) {
@@ -416,16 +429,18 @@ async function createGmailDraft(payload) {
     : ccRecipients.length === savedCcRecipients.length &&
       ccRecipients.every((email) => savedCcRecipients.some((saved) => saved.toLowerCase() === email.toLowerCase()));
 
-  // Gmail's web UI can open the specific draft composer using its message ID.
-  // Keep the stable Drafts-folder URL as a fallback if Gmail omits that ID.
-  const messageId = draft.message?.id || "";
-  const draftUrl = messageId
-    ? "https://mail.google.com/mail/u/0/#inbox?compose=" + encodeURIComponent(messageId)
-    : "https://mail.google.com/mail/u/0/#drafts/" + encodeURIComponent(draft.id);
+  // Keep a stable fallback URL for the dashboard link. The extension first
+  // loads Gmail, then navigates to the draft inside the already-running Gmail app.
+  const draftUrl = "https://mail.google.com/mail/u/0/#drafts/" + encodeURIComponent(draft.id);
+  let composerOpened = false;
   try {
-    await chrome.tabs.create({ url: draftUrl, active: true });
+    composerOpened = await openGmailDraftInComposer(draft.id);
   } catch {
-    // The draft is already saved; the website will show a Gmail Drafts fallback link.
+    try {
+      await chrome.tabs.create({ url: draftUrl, active: true });
+    } catch {
+      // The draft is already saved and remains available in Gmail Drafts.
+    }
   }
 
   return {
@@ -435,8 +450,73 @@ async function createGmailDraft(payload) {
     url: draftUrl,
     subject,
     ccRecipients,
-    ccVerified
+    ccVerified,
+    composerOpened
   };
+}
+
+async function openGmailDraftInComposer(draftId) {
+  const draftsUrl = "https://mail.google.com/mail/u/0/#drafts";
+  const directDraftUrl = "https://mail.google.com/mail/u/0/#drafts/" + encodeURIComponent(draftId);
+  const tab = await chrome.tabs.create({ url: draftsUrl, active: true });
+  if (!tab?.id) throw new Error("Gmail tab could not be opened.");
+
+  try {
+    await waitForTabComplete(tab.id);
+    await chrome.scripting.executeScript({
+      target: { tabId: tab.id },
+      world: "MAIN",
+      func: (id) => {
+        // Changing the hash after Gmail has loaded triggers its in-app draft
+        // composer handler; a direct external deep link only opens the list.
+        window.setTimeout(() => {
+          window.location.hash = "drafts/" + encodeURIComponent(id);
+        }, 800);
+      },
+      args: [String(draftId)]
+    });
+    return true;
+  } catch {
+    // Preserve access to the saved draft if Gmail changes its internal route.
+    try {
+      await chrome.tabs.update(tab.id, { url: directDraftUrl });
+    } catch {}
+    return false;
+  }
+}
+
+function waitForTabComplete(tabId) {
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    let timeoutId;
+
+    const finish = (error) => {
+      if (settled) return;
+      settled = true;
+      if (timeoutId) clearTimeout(timeoutId);
+      chrome.tabs.onUpdated.removeListener(onUpdated);
+      if (error) reject(error);
+      else resolve();
+    };
+
+    const onUpdated = (updatedTabId, changeInfo) => {
+      if (updatedTabId === tabId && changeInfo.status === "complete") finish();
+    };
+
+    chrome.tabs.onUpdated.addListener(onUpdated);
+    timeoutId = setTimeout(
+      () => finish(new Error("Gmail did not finish loading before the draft could be opened.")),
+      20000
+    );
+
+    chrome.tabs.get(tabId, (currentTab) => {
+      if (chrome.runtime.lastError) {
+        finish(new Error("Could not check Gmail tab status: " + chrome.runtime.lastError.message));
+      } else if (currentTab?.status === "complete") {
+        finish();
+      }
+    });
+  });
 }
 
 async function readDraftCcRecipients(token, draftId) {
