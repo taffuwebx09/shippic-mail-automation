@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as XLSX from "xlsx";
+import { getClientOptions, filterRowsByClients } from "./clientFilter.js";
 import {
   SHIPMENT_COLUMNS,
   SHIPMENT_TABLE_PLACEHOLDER,
@@ -81,6 +82,7 @@ export default function App() {
   const [activeWaybill, setActiveWaybill] = useState("");
   const [completedCount, setCompletedCount] = useState(0);
   const [workbookSearch, setWorkbookSearch] = useState("");
+  const [selectedClientKeys, setSelectedClientKeys] = useState([]);
   const [previewMode, setPreviewMode] = useState("full");
   const [draftCreating, setDraftCreating] = useState(false);
   const [draftUrl, setDraftUrl] = useState("");
@@ -98,11 +100,32 @@ export default function App() {
   const timeoutRef = useRef(null);
   const startQueueItemRef = useRef(null);
 
+  const clientOptions = useMemo(
+    () => getClientOptions(workbook?.rows || [], workbook?.clientIndex ?? -1),
+    [workbook]
+  );
+  const selectedClientKeySet = useMemo(() => new Set(selectedClientKeys), [selectedClientKeys]);
+  const allClientsSelected = clientOptions.length === 0 ||
+    clientOptions.every((client) => selectedClientKeySet.has(client.key));
+  const clientFilterLabel = clientOptions.length === 0
+    ? "Unavailable"
+    : allClientsSelected
+      ? "All clients"
+      : selectedClientKeys.length === 0
+        ? "None selected"
+        : selectedClientKeys.length + " selected";
+  const filteredWorkbookRows = useMemo(
+    () => workbook
+      ? filterRowsByClients(workbook.rows, workbook.clientIndex, selectedClientKeys)
+      : [],
+    [workbook, selectedClientKeys]
+  );
+
   const waybillIndex = selectedWaybillColumn === "" ? -1 : Number(selectedWaybillColumn);
 
   const mappedRows = useMemo(() => {
     if (!workbook || waybillIndex < 0) return [];
-    return workbook.rows.map((cells, index) => {
+    return filteredWorkbookRows.map((cells, index) => {
       const waybill = cleanCell(cells[waybillIndex]);
       const client = workbook.clientIndex >= 0 ? String(cells[workbook.clientIndex] ?? "").trim() : "";
       const email = workbook.emailIndex >= 0 ? String(cells[workbook.emailIndex] ?? "").trim() : "";
@@ -125,12 +148,12 @@ export default function App() {
   const failedCount = imageResults.filter((item) => ["Not found", "Failed", "Timed out"].includes(item.status)).length;
 
   const shipmentTableHtml = useMemo(
-    () => workbook ? buildShipmentTableHtml(workbook.rows, fieldMapping) : "",
-    [workbook, fieldMapping]
+    () => workbook ? buildShipmentTableHtml(filteredWorkbookRows, fieldMapping) : "",
+    [workbook, filteredWorkbookRows, fieldMapping]
   );
   const shipmentTableText = useMemo(
-    () => workbook ? buildShipmentTablePlainText(workbook.rows, fieldMapping) : "",
-    [workbook, fieldMapping]
+    () => workbook ? buildShipmentTablePlainText(filteredWorkbookRows, fieldMapping) : "",
+    [workbook, filteredWorkbookRows, fieldMapping]
   );
   const shipmentImagesHtml = useMemo(
     () => buildShipmentImagesHtml(imageResults),
@@ -150,22 +173,20 @@ export default function App() {
   const visibleWorkbookRows = useMemo(() => {
     if (!workbook) return [];
     const query = workbookSearch.trim().toLowerCase();
-    return workbook.rows.map((cells, index) => ({ cells, rowNumber: index + 2 }))
+    return filteredWorkbookRows.map((cells, index) => ({ cells, rowNumber: index + 2 }))
       .filter(({ cells }) => !query || cells.some((cell) => String(cell ?? "").toLowerCase().includes(query)))
       .slice(0, 100);
-  }, [workbook, workbookSearch]);
+  }, [workbook, filteredWorkbookRows, workbookSearch]);
 
-  const clientCount = useMemo(() => {
-    if (!workbook || workbook.clientIndex < 0) return 0;
-    return new Set(workbook.rows.map((row) => String(row[workbook.clientIndex] ?? "").trim()).filter(Boolean)).size;
-  }, [workbook]);
+  const clientCount = clientOptions.length;
 
   const processingFinished = !batchRunning && imageResults.length > 0 && completedCount >= imageResults.length;
   const progressPercent = imageResults.length ? Math.round((completedCount / imageResults.length) * 100) : 0;
   const draftDisabledReasons = [
     !connected ? "Connect or reload the MailPilot Chrome extension" : "",
     !workbook ? "Upload the client workbook" : "",
-    !processingFinished ? "Finish fetching images for all Waybills" : "",
+    workbook && workbook.clientIndex >= 0 && selectedClientKeys.length === 0 ? "Select at least one client" : "",
+    !processingFinished ? "Finish fetching images for all selected-client Waybills" : "",
     foundImageCount === 0 ? "Fetch at least one shipment image" : "",
     !subjectTemplate.trim() ? "Enter a Subject Format" : "",
     !bodyTemplate.trim() ? "Enter an Email Body Format" : ""
@@ -395,6 +416,23 @@ export default function App() {
     }
   };
 
+  const updateClientSelection = (nextKeys) => {
+    if (batchRunning) return;
+    const allowedKeys = new Set(clientOptions.map((client) => client.key));
+    const nextSelection = Array.from(new Set(nextKeys)).filter((key) => allowedKeys.has(key));
+    setSelectedClientKeys(nextSelection);
+    setImageResults([]);
+    setCompletedCount(0);
+    setDraftUrl("");
+    setDraftSubject("");
+    setNotice({
+      kind: "info",
+      text: nextSelection.length
+        ? "Client filter updated. Only selected clients will be included in the shipment table and image fetch. Fetch images again to refresh the preview."
+        : "No clients selected. Select at least one client to build the shipment table and fetch images."
+    });
+  };
+
   const readTemplateFile = async (event, setter, fileSetter, label) => {
     const file = event.target.files?.[0];
     if (!file) return;
@@ -429,6 +467,8 @@ export default function App() {
       const clientColumn = detectColumn(headers, ["client", "clientname", "customer", "customername"]);
       const emailColumn = detectColumn(headers, ["email", "emailid", "clientemail", "customermail", "recipientemail"]);
       setWorkbook({ fileName: file.name, fileSize: file.size, sheetName, headers, rows, clientIndex: clientColumn, emailIndex: emailColumn });
+      const detectedClients = getClientOptions(rows, clientColumn);
+      setSelectedClientKeys(detectedClients.map((client) => client.key));
       const effectiveMapping = { ...detectedMapping, waybill: waybillColumn >= 0 ? waybillColumn : 0 };
       setFieldMapping(effectiveMapping);
       setSelectedWaybillColumn(String(effectiveMapping.waybill));
@@ -437,6 +477,7 @@ export default function App() {
       setNotice({ kind: "success", text: "Excel loaded: " + rows.length + " data rows found. Confirm the Waybill column, then start image processing." });
     } catch (error) {
       setWorkbook(null);
+      setSelectedClientKeys([]);
       setSelectedWaybillColumn("");
       setFieldMapping({});
       setNotice({ kind: "error", text: error?.message || "Could not read the Excel file." });
@@ -449,8 +490,12 @@ export default function App() {
       setNotice({ kind: "error", text: "Chrome extension is not connected. Load the MailPilot extension and refresh this dashboard." });
       return;
     }
+    if (workbook?.clientIndex >= 0 && selectedClientKeys.length === 0) {
+      setNotice({ kind: "error", text: "Select at least one client before fetching shipment images." });
+      return;
+    }
     if (!validWaybills.length) {
-      setNotice({ kind: "error", text: "No valid Waybill numbers found. Select the correct Waybill column in your Excel file." });
+      setNotice({ kind: "error", text: "No valid Waybill numbers found for the selected clients. Check the client filter and Waybill column." });
       return;
     }
     queueRef.current = validWaybills;
@@ -477,6 +522,7 @@ export default function App() {
   const resetWorkbook = () => {
     if (batchRunning) stopImageProcessing();
     setWorkbook(null);
+    setSelectedClientKeys([]);
     setSelectedWaybillColumn("");
     setFieldMapping({});
     setImageResults([]);
@@ -568,8 +614,42 @@ export default function App() {
               <div className="workbook-toolbar">
                 <div className="workbook-toolbar-left">
                   <span className="workbook-meta-pill"><Users size={14}/> {clientCount} clients in file</span>
-                  <span className="workbook-meta-pill"><Rows3 size={14}/> {workbook.rows.length.toLocaleString()} rows</span>
-                  <span className="future-feature-pill">Client filters coming later</span>
+                  <span className="workbook-meta-pill"><Rows3 size={14}/> {filteredWorkbookRows.length.toLocaleString()} / {workbook.rows.length.toLocaleString()} rows</span>
+                  {clientOptions.length > 0 && <details className="client-filter-dropdown">
+                    <summary className="client-filter-trigger" title="Choose which clients appear in the shipment table and image fetch">
+                      <Filter size={14}/><span>Filter</span><b>{clientFilterLabel}</b><ChevronDown size={13}/>
+                    </summary>
+                    <div className="client-filter-menu">
+                      <div className="client-filter-menu-head">
+                        <div><strong>Select clients</strong><small>Only selected clients will be included in the sheet and image search.</small></div>
+                        <div className="client-filter-menu-actions">
+                          <button type="button" disabled={batchRunning} onClick={() => updateClientSelection(clientOptions.map((client) => client.key))}>Select all</button>
+                          <button type="button" disabled={batchRunning} onClick={() => updateClientSelection([])}>Clear</button>
+                        </div>
+                      </div>
+                      <div className="client-filter-list">
+                        {clientOptions.map((client) => <label className="client-filter-option" key={client.key}>
+                          <input
+                            type="checkbox"
+                            checked={selectedClientKeySet.has(client.key)}
+                            disabled={batchRunning}
+                            onChange={(event) => updateClientSelection(
+                              event.target.checked
+                                ? [...selectedClientKeys, client.key]
+                                : selectedClientKeys.filter((key) => key !== client.key)
+                            )}
+                          />
+                          <span>{client.name}</span>
+                          <small>{client.count}</small>
+                        </label>)}
+                      </div>
+                      <div className="client-filter-menu-footer">
+                        <span>{selectedClientKeys.length} of {clientOptions.length} clients selected</span>
+                        <small>Changing selection clears previous image results.</small>
+                      </div>
+                    </div>
+                  </details>}
+                  {workbook.clientIndex < 0 && <span className="workbook-meta-pill" title="This workbook has no Client column">Client column not found</span>}
                 </div>
                 <label className="workbook-search">
                   <Search size={16}/>
@@ -590,13 +670,13 @@ export default function App() {
                         })}
                       </tr>
                     ))}
-                    {visibleWorkbookRows.length === 0 && <tr><td colSpan={SHIPMENT_COLUMNS.length} className="empty-table-cell">No matching rows found.</td></tr>}
+                    {visibleWorkbookRows.length === 0 && <tr><td colSpan={SHIPMENT_COLUMNS.length} className="empty-table-cell">{clientOptions.length > 0 && selectedClientKeys.length === 0 ? "No clients selected. Select at least one client above." : "No matching rows found."}</td></tr>}
                   </tbody>
                 </table>
               </div>
               <div className="workbook-table-footer">
                 <span>Showing {Math.min(visibleWorkbookRows.length, 25)} of {visibleWorkbookRows.length} matching rows</span>
-                <span>{validWaybills.length.toLocaleString()} unique valid Waybills</span>
+                <span>{filteredWorkbookRows.length.toLocaleString()} selected rows · {validWaybills.length.toLocaleString()} unique valid Waybills</span>
               </div>
               <details className="column-mapping-details">
                 <summary><span><Filter size={14}/> Shipment column mapping</span><b>{mappedTableColumns}/10 matched</b></summary>
@@ -632,7 +712,7 @@ export default function App() {
       <section className="light-panel email-preview-panel" id="email-preview">
         <div className="light-panel-heading preview-panel-heading">
           <span className="panel-heading-icon"><Eye size={20}/></span>
-          <div><h2>Email Preview — WPS-style Shipment Table</h2><small>{workbook ? workbook.rows.length.toLocaleString() + " rows · " + mappedTableColumns + "/10 columns mapped · " + foundImageCount + " images fetched" : "Upload a workbook to generate the formatted shipment preview"}</small></div>
+          <div><h2>Email Preview — WPS-style Shipment Table</h2><small>{workbook ? filteredWorkbookRows.length.toLocaleString() + " selected rows · " + mappedTableColumns + "/10 columns mapped · " + foundImageCount + " images fetched" : "Upload a workbook to generate the formatted shipment preview"}</small></div>
           <div className="preview-mode-switch" role="group" aria-label="Preview type">
             <button className={previewMode === "full" ? "active" : ""} onClick={() => setPreviewMode("full")}><PanelTop size={14}/> Full Email</button>
             <button className={previewMode === "table" ? "active" : ""} onClick={() => setPreviewMode("table")}><Table size={14}/> Table Only</button>
@@ -658,7 +738,7 @@ export default function App() {
         </div>
         <div className="dock-metric dock-total">
           <span className="dock-metric-icon metric-green"><CheckCircle2 size={19}/></span>
-          <div><b>{workbook ? workbook.rows.length.toLocaleString() : "—"}</b><small>Total Shipments</small></div>
+          <div><b>{workbook ? filteredWorkbookRows.length.toLocaleString() : "—"}</b><small>Selected Shipments</small></div>
         </div>
         <div className="dock-metric dock-valid">
           <span className="dock-metric-icon metric-purple"><Check size={19}/></span>
