@@ -1062,3 +1062,69 @@ button,input,textarea,select{font:inherit}
  .send-mail-summary-item>div{align-items:center}
  .send-mail-summary-item svg{width:22px}
 }
+
+
+/* Client mail delivery state badges */
+.light-dashboard .client-filter-option .client-mail-count{
+  min-width:24px;
+  padding:3px 7px;
+  border-radius:99px;
+  font-size:9px;
+  font-weight:800;
+  line-height:1.2;
+  text-align:center;
+  transition:background .15s,color .15s;
+}
+.light-dashboard .client-filter-option .client-mail-count.pending{
+  background:#fff0f0;
+  color:#c23c46;
+}
+.light-dashboard .client-filter-option .client-mail-count.sent{
+  background:#e4f7ec;
+  color:#16824a;
+}
+.light-dashboard .client-filter-menu-footer small{
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:5px;
+}
+.light-dashboard .client-mail-legend{
+  display:inline-block;
+  width:7px;
+  height:7px;
+  margin-left:3px;
+  border-radius:50%;
+  vertical-align:middle;
+}
+.light-dashboard .client-mail-legend.sent{background:#20a35b}
+.light-dashboard .client-mail-legend.pending{background:#d34a54}
+.light-dashboard .light-dashboard-footer{
+  align-items:center;
+  gap:12px;
+  flex-wrap:wrap;
+}
+.light-dashboard .light-dashboard-footer>span:first-child{
+  display:flex;
+  align-items:center;
+  gap:5px;
+}
+.light-dashboard .light-dashboard-footer>span:first-child small{
+  color:#a3afbf;
+  font-size:9px;
+}
+.light-dashboard .light-dashboard-footer strong{
+  margin-left:auto;
+  color:#77869b;
+  font-size:9px;
+  font-weight:700;
+  letter-spacing:.1px;
+}
+@media(max-width:720px){
+  .light-dashboard .light-dashboard-footer{
+    align-items:flex-start;
+    flex-direction:column;
+    gap:6px;
+  }
+  .light-dashboard .light-dashboard-footer strong{margin-left:0}
+}
