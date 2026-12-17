@@ -1182,7 +1182,7 @@ export default function App() {
     <footer className="light-dashboard-footer">
       <span>MailPilot <small>© {new Date().getFullYear()}</small></span>
       <span>Configure → Upload Workbook → Fetch Images → Preview</span>
-      <strong>Designed &amp; Developed by Tafajjul Ansari</strong>
+      <strong>Designed &amp; Developed by Tafajjul Ansari · All rights reserved.</strong>
     </footer>
   </div>;
 }
