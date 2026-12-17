@@ -85,7 +85,7 @@ export default function App() {
 
   const [connected, setConnected] = useState(false);
   const [extensionVersion, setExtensionVersion] = useState("");
-  const [notice, setNotice] = useState({ kind: "info", text: "Configure your email formats, upload the client data Excel file, then fetch shipment images from SHIP PIC3." });
+  const [notice, setNotice] = useState({ kind: "info", text: "Configure your email formats, upload the client data Excel file, then fetch shipment images from your selected Google Chat group." });
 
   const [workbook, setWorkbook] = useState(null);
   const [selectedWaybillColumn, setSelectedWaybillColumn] = useState("");
@@ -835,7 +835,7 @@ export default function App() {
                 {savedChatSpace?.name && <div className="settings-count">Saved group: {savedChatSpace.displayName || savedChatSpace.name}{savedChatSpace.unavailable ? " · access needs refresh" : ""}</div>}
                 {!connected && <small className="settings-hint">MailPilot extension is not connected. Load/reload the extension and refresh this page.</small>}
                 {chatSpaceNotice && <div className="chat-space-notice" role="status">{chatSpaceNotice}</div>}
-                <small className="settings-hint">Each center can use a different group name. Surat can keep SHIP PIC3; other centers can select their own group name.</small>
+                <small className="settings-hint">Each center can use a different group name. Existing SHIP PIC3 selections are preserved; other centers can select their own group.</small>
               </div>
 
               <div className="settings-card settings-signature-card">
