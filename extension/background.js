@@ -1,4 +1,6 @@
-const TARGET_SPACE_NAME = "SHIP PIC3";
+const DEFAULT_TARGET_SPACE_NAME = "SHIP PIC3";
+const SELECTED_CHAT_SPACE_KEY = "mailpilotSelectedChatSpaceName";
+const SELECTED_CHAT_SPACE_DISPLAY_NAME_KEY = "mailpilotSelectedChatSpaceDisplayName";
 const MAX_FOLLOWING_MESSAGES = 5000;
 const MAX_IMAGE_BYTES = 12 * 1024 * 1024;
 const MAX_IMAGES_PER_WAYBILL = 2;
@@ -31,6 +33,26 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true;
   }
 
+  if (message?.type === "LIST_CHAT_SPACES") {
+    (async () => {
+      const token = await getOfficeAccountToken();
+      const spaces = await listAccessibleChatSpaces(token);
+      const selectedSpace = await resolveCurrentChatSpace(spaces);
+      sendResponse({ spaces, selectedSpace });
+    })().catch((error) => {
+      sendResponse({ error: error?.message || "Could not load Google Chat groups." });
+    });
+    return true;
+  }
+
+  if (message?.type === "SAVE_CHAT_SPACE") {
+    const spaceName = String(message.spaceName || "").trim();
+    saveAccessibleChatSpace(spaceName)
+      .then((space) => sendResponse({ space }))
+      .catch((error) => sendResponse({ error: error?.message || "Could not save the Google Chat group." }));
+    return true;
+  }
+
   if (message?.type === "SEARCH_WAYBILL") {
     const waybill = String(message.waybill || "").trim().replace(/^'+/, "");
     if (!/^\d{8,25}$/.test(waybill)) {
@@ -50,21 +72,19 @@ async function lookupShipmentPhoto(waybill) {
   const token = await getOfficeAccountToken();
   const space = await findTargetSpace(token);
   if (!space) {
-    throw new Error('Google Chat API could not find the named space "SHIP PIC3" for the authorized account. Confirm the office account is a member of that space.');
+    throw new Error("No shipment photo group is configured. Open MailPilot Settings, load the accessible Google Chat groups, and select the correct group for this center.");
   }
 
+  const groupLabel = String(space.displayName || "selected Google Chat group").trim();
   const matches = await searchWaybillMessages(token, waybill, space.name);
   if (!matches.length) {
-    throw new Error("No message containing this exact waybill was found in SHIP PIC3. Check the number and confirm it appears as message text.");
+    throw new Error('No message containing this exact waybill was found in "' + groupLabel + '". Check the number and confirm it appears as message text in the selected group.');
   }
 
   matches.sort((a, b) => new Date(a.createTime || 0) - new Date(b.createTime || 0));
 
   for (const occurrence of matches) {
-    // Start with every downloadable image attached to the exact waybill message.
-    // Multiple photos attached to the exact waybill message are safe.
-    // For photos posted as separate messages, the matcher requires a visible
-    // waybill reference or the same Chat thread before combining them.
+    // Keep the existing shipment-to-photo matching rules unchanged.
     const directImages = imageAttachments(occurrence).slice(0, MAX_IMAGES_PER_WAYBILL);
     const candidates = directImages.length >= MAX_IMAGES_PER_WAYBILL
       ? directImages
@@ -93,12 +113,12 @@ async function lookupShipmentPhoto(waybill) {
       waybill,
       durationMs: Date.now() - lookupStartedAt,
       message: photoCount === 1
-        ? "1 shipment photo retrieved from SHIP PIC3."
-        : photoCount + " shipment photos retrieved from SHIP PIC3."
+        ? '1 shipment photo retrieved from "' + groupLabel + '".'
+        : photoCount + ' shipment photos retrieved from "' + groupLabel + '".'
     };
   }
 
-  throw new Error("Waybill was found in SHIP PIC3, but no downloadable image attachment was found before the next different waybill message.");
+  throw new Error('Waybill was found in "' + groupLabel + '", but no downloadable image attachment was found before the next different waybill message.');
 }
 
 async function searchWaybillMessages(token, waybill, spaceName) {
@@ -269,27 +289,128 @@ async function chatApi(token, path, params = {}) {
   return response.json();
 }
 
-async function findTargetSpace(token) {
-  const cachedSpaceName = await getCachedSpaceName();
-  if (cachedSpaceName) {
-    return { name: cachedSpaceName, displayName: TARGET_SPACE_NAME };
-  }
-
+async function listAccessibleChatSpaces(token) {
+  const spacesByName = new Map();
   let pageToken = "";
+  let pageCount = 0;
+
   do {
-    const data = await chatApi(token, "spaces", { pageSize: "1000", pageToken });
-    const spaces = data.spaces || [];
-    const match = spaces.find((space) => String(space.displayName || "").trim().toLocaleUpperCase() === TARGET_SPACE_NAME);
-    if (match) {
-      await cacheSpaceName(match.name);
-      return match;
+    const data = await chatApi(token, "spaces", {
+      pageSize: "1000",
+      filter: 'spaceType = "SPACE" OR spaceType = "GROUP_CHAT"',
+      pageToken
+    });
+
+    for (const space of data.spaces || []) {
+      const name = String(space.name || "").trim();
+      const displayName = String(space.displayName || "").trim();
+      const spaceType = String(space.spaceType || space.type || "").trim().toUpperCase();
+      if (!/^spaces\/[^/]+$/.test(name) || !displayName) continue;
+      if (spaceType && !["SPACE", "GROUP_CHAT"].includes(spaceType)) continue;
+      spacesByName.set(name, { name, displayName, spaceType: spaceType || "SPACE" });
     }
+
     pageToken = data.nextPageToken || "";
+    pageCount += 1;
+    if (pageCount >= 100 && pageToken) {
+      throw new Error("Google Chat returned an unusually large group list. Please refresh and try again.");
+    }
   } while (pageToken);
-  return null;
+
+  return Array.from(spacesByName.values()).sort((a, b) =>
+    a.displayName.localeCompare(b.displayName, undefined, { sensitivity: "base" })
+  );
 }
 
+async function resolveCurrentChatSpace(spaces) {
+  const saved = await getStoredChatSpace();
+  if (saved.name) {
+    const accessible = spaces.find((space) => space.name === saved.name);
+    return accessible || {
+      name: saved.name,
+      displayName: saved.displayName || "Previously saved Google Chat group",
+      spaceType: "",
+      unavailable: true
+    };
+  }
 
+  // Existing MailPilot versions cached only the SHIP PIC3 resource name.
+  // Preserve that selection and migrate it to the explicit selected-group keys.
+  const legacySpaceName = await getCachedSpaceName();
+  if (legacySpaceName) {
+    const legacyMatch = spaces.find((space) => space.name === legacySpaceName);
+    const legacySpace = legacyMatch || {
+      name: legacySpaceName,
+      displayName: DEFAULT_TARGET_SPACE_NAME,
+      spaceType: "",
+      unavailable: true
+    };
+    await cacheSelectedChatSpace(legacySpace);
+    return legacySpace;
+  }
+
+  // First-time installs retain the previous SHIP PIC3 default when it exists.
+  const defaultSpace = spaces.find((space) =>
+    String(space.displayName || "").trim().toLocaleUpperCase() === DEFAULT_TARGET_SPACE_NAME
+  );
+  if (defaultSpace) await cacheSelectedChatSpace(defaultSpace);
+  return defaultSpace || null;
+}
+
+async function findTargetSpace(token) {
+  const saved = await getStoredChatSpace();
+  if (saved.name) {
+    return {
+      name: saved.name,
+      displayName: saved.displayName || "selected Google Chat group"
+    };
+  }
+
+  const legacySpaceName = await getCachedSpaceName();
+  if (legacySpaceName) {
+    const legacySpace = { name: legacySpaceName, displayName: DEFAULT_TARGET_SPACE_NAME };
+    await cacheSelectedChatSpace(legacySpace);
+    return legacySpace;
+  }
+
+  // Keep automatic SHIP PIC3 discovery for existing first-run users.
+  const spaces = await listAccessibleChatSpaces(token);
+  const defaultSpace = spaces.find((space) =>
+    String(space.displayName || "").trim().toLocaleUpperCase() === DEFAULT_TARGET_SPACE_NAME
+  );
+  if (defaultSpace) await cacheSelectedChatSpace(defaultSpace);
+  return defaultSpace || null;
+}
+
+async function saveAccessibleChatSpace(spaceName) {
+  if (!/^spaces\/[^/]+$/.test(spaceName)) {
+    throw new Error("Choose a valid Google Chat group from the loaded list.");
+  }
+  const token = await getOfficeAccountToken();
+  const spaces = await listAccessibleChatSpaces(token);
+  const selectedSpace = spaces.find((space) => space.name === spaceName);
+  if (!selectedSpace) {
+    throw new Error("That group is not available to the currently authorized Google account. Refresh the group list and choose an accessible group.");
+  }
+  await cacheSelectedChatSpace(selectedSpace);
+  return selectedSpace;
+}
+
+function getStoredChatSpace() {
+  return new Promise((resolve) => {
+    if (!chrome.storage?.local) return resolve({ name: "", displayName: "" });
+    chrome.storage.local.get([
+      SELECTED_CHAT_SPACE_KEY,
+      SELECTED_CHAT_SPACE_DISPLAY_NAME_KEY
+    ], (items) => {
+      if (chrome.runtime.lastError) return resolve({ name: "", displayName: "" });
+      resolve({
+        name: String(items?.[SELECTED_CHAT_SPACE_KEY] || ""),
+        displayName: String(items?.[SELECTED_CHAT_SPACE_DISPLAY_NAME_KEY] || "")
+      });
+    });
+  });
+}
 
 function getCachedSpaceName() {
   return new Promise((resolve) => {
@@ -301,10 +422,24 @@ function getCachedSpaceName() {
   });
 }
 
-function cacheSpaceName(spaceName) {
-  return new Promise((resolve) => {
-    if (!chrome.storage?.local) return resolve();
-    chrome.storage.local.set({ shippicTargetSpaceName: spaceName }, () => resolve());
+function cacheSelectedChatSpace(space) {
+  return new Promise((resolve, reject) => {
+    if (!chrome.storage?.local) {
+      reject(new Error("Chrome extension storage is unavailable. Reload MailPilot and try again."));
+      return;
+    }
+    chrome.storage.local.set({
+      [SELECTED_CHAT_SPACE_KEY]: space.name,
+      [SELECTED_CHAT_SPACE_DISPLAY_NAME_KEY]: space.displayName || "",
+      // Keep the previous key in sync so older extension code can still read it.
+      shippicTargetSpaceName: space.name
+    }, () => {
+      if (chrome.runtime.lastError) {
+        reject(new Error("Could not save the selected Google Chat group: " + chrome.runtime.lastError.message));
+      } else {
+        resolve();
+      }
+    });
   });
 }
 

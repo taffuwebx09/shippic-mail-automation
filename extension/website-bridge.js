@@ -8,6 +8,45 @@ window.addEventListener("message", (event) => {
     return;
   }
 
+  if (data.type === "LIST_CHAT_SPACES") {
+    chrome.runtime.sendMessage({ type: "LIST_CHAT_SPACES" }, (response) => {
+      if (chrome.runtime.lastError || response?.error) {
+        window.postMessage({
+          source: "shippic-extension",
+          type: "CHAT_SPACES_ERROR",
+          message: response?.error || chrome.runtime.lastError?.message || "Could not load accessible Google Chat groups."
+        }, window.location.origin);
+        return;
+      }
+      window.postMessage({
+        source: "shippic-extension",
+        type: "CHAT_SPACES_LIST",
+        spaces: response?.spaces || [],
+        selectedSpace: response?.selectedSpace || null
+      }, window.location.origin);
+    });
+    return;
+  }
+
+  if (data.type === "SAVE_CHAT_SPACE" && typeof data.spaceName === "string") {
+    chrome.runtime.sendMessage({ type: "SAVE_CHAT_SPACE", spaceName: data.spaceName }, (response) => {
+      if (chrome.runtime.lastError || response?.error || !response?.space?.name) {
+        window.postMessage({
+          source: "shippic-extension",
+          type: "CHAT_SPACE_SAVE_ERROR",
+          message: response?.error || chrome.runtime.lastError?.message || "Could not save the selected Google Chat group."
+        }, window.location.origin);
+        return;
+      }
+      window.postMessage({
+        source: "shippic-extension",
+        type: "CHAT_SPACE_SAVED",
+        space: response.space
+      }, window.location.origin);
+    });
+    return;
+  }
+
   if (data.type === "OPEN_GMAIL_DRAFT" && typeof data.draftId === "string" && data.draftId.trim()) {
     chrome.runtime.sendMessage({ type: "OPEN_GMAIL_DRAFT", draftId: data.draftId }, (response) => {
       if (chrome.runtime.lastError || response?.error || response?.opened === false) {

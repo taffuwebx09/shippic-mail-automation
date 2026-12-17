@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "MailPilot",
-  "version": "0.3.9",
-  "description": "Send Gmail emails with shipment tables and inline photos fetched from SHIP PIC3.",
+  "version": "0.4.0",
+  "description": "Select a Google Chat shipment-photo group and send Gmail emails with shipment tables and inline photos.",
   "permissions": [
     "tabs",
     "identity",

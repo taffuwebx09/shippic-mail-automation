@@ -9,7 +9,8 @@ This companion extension links the Vercel MailPilot page to your signed-in Googl
 3. Enable **Developer mode**.
 4. Click **Load unpacked** and select the repository's `extension` folder.
 5. Open https://shippic-mail-automation.vercel.app/ and reload it.
-6. Sign in to Google Chat and ensure you can access the SHIP PIC3 group.
+6. Sign in to Google Chat with the center's own Google account.
+7. Open MailPilot → Settings → Google Chat Shipment Photo Group, load accessible groups, select the correct photo group, and save it.
 
 ## Notes
 
@@ -24,7 +25,7 @@ Enable Google Chat API in the Cloud project. For photos attached as Google Drive
 
 ## Performance
 
-The extension caches the SHIP PIC3 space resource name in Chrome local extension storage after the first successful lookup, reuses full search results, and requests following messages in 25-message pages. Search time still depends on Google Chat response latency and photo download size.
+The extension stores the selected Google Chat Space resource name and display name in Chrome local extension storage for the current Chrome profile. Each center can select a differently named group; the saved resource name (not the visible display name) is used for every waybill search. Existing SHIP PIC3 cached selections are migrated automatically. Search time still depends on Google Chat response latency and photo download size.
 
 ## Multiple photos per waybill
 
