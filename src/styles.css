@@ -712,6 +712,42 @@ button,input,textarea,select{font:inherit}
   color:#216db8;
 }
 .light-dashboard .settings-card-title b{color:#263b57;font-size:11px}
+.light-dashboard .settings-chat-space-card{grid-column:1/-1}
+.light-dashboard .chat-space-controls{
+  display:grid;
+  grid-template-columns:auto minmax(240px,1fr) auto;
+  align-items:center;
+  gap:9px;
+}
+.light-dashboard .settings-select{
+  width:100%;
+  min-width:0;
+  min-height:36px;
+  padding:8px 10px;
+  border:1px solid #d2deec;
+  border-radius:8px;
+  outline:0;
+  background:#fff;
+  color:#263951;
+  font:11px/1.4 "DM Sans",Arial,sans-serif;
+}
+.light-dashboard .settings-select:focus{border-color:#5da5f4;box-shadow:0 0 0 3px #1980ee12}
+.light-dashboard .chat-space-notice{
+  margin-top:8px;
+  padding:8px 10px;
+  border-radius:7px;
+  background:#eff6ff;
+  color:#376b9f;
+  font-size:10px;
+  line-height:1.45;
+  overflow-wrap:anywhere;
+}
+.light-dashboard .settings-page-main .settings-chat-space-card p{min-height:0}
+.light-dashboard .settings-page-main .chat-space-controls .light-button{min-height:36px;white-space:nowrap}
+@media(max-width:720px){
+  .light-dashboard .chat-space-controls{grid-template-columns:1fr}
+  .light-dashboard .chat-space-controls .light-button{width:100%;justify-content:center}
+}
 .light-dashboard .settings-card p{
   min-height:32px;
   margin:7px 0 10px;
