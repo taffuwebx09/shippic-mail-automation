@@ -61,3 +61,37 @@ export function getValidWaybillsForClients(rows, clientIndex, waybillIndex, sele
 
   return waybills;
 }
+
+
+export function buildClientMailStatusStorageKey(workbook) {
+  if (!workbook) return "";
+  const rows = Array.isArray(workbook.rows) ? workbook.rows : [];
+  const identity = [
+    String(workbook.fileName || ""),
+    Number(workbook.fileSize || 0),
+    Number(workbook.fileLastModified || 0),
+    String(workbook.sheetName || ""),
+    rows.length,
+    JSON.stringify(rows[0] || []),
+    JSON.stringify(rows[rows.length - 1] || [])
+  ];
+  return "mailpilot_client_mail_status_v1:" + encodeURIComponent(JSON.stringify(identity));
+}
+
+export function mergeSentClientKeys(existingKeys = [], newlySentKeys = []) {
+  return Array.from(new Set(
+    [...(Array.isArray(existingKeys) ? existingKeys : []), ...(Array.isArray(newlySentKeys) ? newlySentKeys : [])]
+      .map((key) => String(key || "").trim())
+      .filter(Boolean)
+  ));
+}
+
+export function readSentClientKeys(storage, storageKey) {
+  if (!storage || !storageKey) return [];
+  try {
+    const saved = JSON.parse(storage.getItem(storageKey) || "[]");
+    return Array.isArray(saved) ? saved.filter((key) => typeof key === "string") : [];
+  } catch {
+    return [];
+  }
+}
