@@ -7,12 +7,28 @@ import { Blob } from "node:buffer";
 
 const source = readFileSync(new URL("../extension/background.js", import.meta.url), "utf8");
 
-function loadBackground(fetchImpl = async () => { throw new Error("Unexpected fetch"); }) {
+function loadBackground(fetchImpl = async () => { throw new Error("Unexpected fetch"); }, initialStorage = {}) {
+  const storageData = { ...initialStorage };
   const context = {
     chrome: {
       runtime: { onMessage: { addListener() {} }, lastError: null },
       identity: { getAuthToken: (_options, callback) => callback("test-token") },
-      storage: { local: { get: (_keys, callback) => callback({}), set: (_values, callback) => callback?.() } }
+      storage: {
+        local: {
+          get: (keys, callback) => {
+            const requested = Array.isArray(keys) ? keys : [keys];
+            const result = {};
+            for (const key of requested) {
+              if (Object.hasOwn(storageData, key)) result[key] = storageData[key];
+            }
+            callback(result);
+          },
+          set: (values, callback) => {
+            Object.assign(storageData, values);
+            callback?.();
+          }
+        }
+      }
     },
     URL,
     Blob,
@@ -36,6 +52,9 @@ function loadBackground(fetchImpl = async () => { throw new Error("Unexpected fe
       downloadMessageImage,
       lookupShipmentPhoto,
       findTargetSpace,
+      listAccessibleChatSpaces,
+      resolveCurrentChatSpace,
+      saveAccessibleChatSpace,
       buildGmailMimeMessage,
       htmlToPlainText,
       createGmailDraft,
@@ -43,7 +62,7 @@ function loadBackground(fetchImpl = async () => { throw new Error("Unexpected fe
       normalizeEmailRecipients
     };
   `, context);
-  return context.__test;
+  return { ...context.__test, storageData };
 }
 
 const targetWaybill = "14931338241691";
@@ -536,4 +555,145 @@ test("rejects invalid default CC addresses before creating a Gmail MIME message"
     () => api.buildGmailMimeMessage("Shipment update", "<html><body>Update</body></html>", ["team@example.com\\r\\nBcc: hidden@example.com"]),
     /Invalid default CC email address/
   );
+});
+
+
+test("lists accessible named spaces and group chats across every page while excluding direct messages", async () => {
+  const requests = [];
+  const api = loadBackground(async (input) => {
+    const url = new URL(input);
+    requests.push(url);
+    if (!url.searchParams.get("pageToken")) {
+      return { ok: true, json: async () => ({
+        spaces: [
+          { name: "spaces/surat-photo", displayName: "SHIP PIC3", spaceType: "SPACE" },
+          { name: "spaces/ahmedabad-photo", displayName: "SHIPMENT PHOTOS", spaceType: "SPACE" },
+          { name: "spaces/private-dm", displayName: "Personal chat", spaceType: "DIRECT_MESSAGE" }
+        ],
+        nextPageToken: "page-2"
+      }) };
+    }
+    return { ok: true, json: async () => ({
+      spaces: [
+        { name: "spaces/mumbai-photo", displayName: "MUMBAI SHIP PIC", spaceType: "GROUP_CHAT" },
+        { name: "spaces/empty-name", displayName: "", spaceType: "SPACE" }
+      ]
+    }) };
+  });
+
+  const spaces = await api.listAccessibleChatSpaces("test-token");
+  assert.deepEqual(Array.from(spaces, (space) => [space.name, space.displayName]), [
+    ["spaces/ahmedabad-photo", "SHIPMENT PHOTOS"],
+    ["spaces/mumbai-photo", "MUMBAI SHIP PIC"],
+    ["spaces/surat-photo", "SHIP PIC3"]
+  ]);
+  assert.equal(requests.length, 2);
+  assert.equal(requests[0].searchParams.get("filter"), 'spaceType = "SPACE" OR spaceType = "GROUP_CHAT"');
+  assert.equal(requests[1].searchParams.get("pageToken"), "page-2");
+});
+
+test("migrates the previous cached SHIP PIC3 resource to the new per-profile selection keys", async () => {
+  const api = loadBackground(undefined, { shippicTargetSpaceName: "spaces/legacy-surat" });
+  const space = await api.findTargetSpace("test-token");
+  assert.equal(space.name, "spaces/legacy-surat");
+  assert.equal(space.displayName, "SHIP PIC3");
+  assert.equal(api.storageData.mailpilotSelectedChatSpaceName, "spaces/legacy-surat");
+  assert.equal(api.storageData.mailpilotSelectedChatSpaceDisplayName, "SHIP PIC3");
+  assert.equal(api.storageData.shippicTargetSpaceName, "spaces/legacy-surat");
+});
+
+test("uses the explicitly selected arbitrary group instead of a stale legacy group cache", async () => {
+  const api = loadBackground(undefined, {
+    mailpilotSelectedChatSpaceName: "spaces/ahmedabad-photo",
+    mailpilotSelectedChatSpaceDisplayName: "SHIPMENT PHOTOS",
+    shippicTargetSpaceName: "spaces/old-surat-photo"
+  });
+  const space = await api.findTargetSpace("test-token");
+  assert.equal(space.name, "spaces/ahmedabad-photo");
+  assert.equal(space.displayName, "SHIPMENT PHOTOS");
+});
+
+test("keeps SHIP PIC3 as the first-use default when the account can access it", async () => {
+  const api = loadBackground(async (input) => {
+    const url = new URL(input);
+    assert.equal(url.pathname, "/v1/spaces");
+    return { ok: true, json: async () => ({
+      spaces: [
+        { name: "spaces/other", displayName: "OTHER CENTER", spaceType: "SPACE" },
+        { name: "spaces/ship-pic3", displayName: "SHIP PIC3", spaceType: "SPACE" }
+      ]
+    }) };
+  });
+  const space = await api.findTargetSpace("test-token");
+  assert.equal(space.name, "spaces/ship-pic3");
+  assert.equal(api.storageData.mailpilotSelectedChatSpaceName, "spaces/ship-pic3");
+});
+
+test("saves a selected group only after verifying it is accessible to the authorized account", async () => {
+  const api = loadBackground(async (input) => {
+    const url = new URL(input);
+    assert.equal(url.pathname, "/v1/spaces");
+    return { ok: true, json: async () => ({
+      spaces: [
+        { name: "spaces/ahmedabad-photo", displayName: "SHIPMENT PHOTOS", spaceType: "SPACE" },
+        { name: "spaces/other-photo", displayName: "OTHER PHOTOS", spaceType: "SPACE" }
+      ]
+    }) };
+  });
+  const saved = await api.saveAccessibleChatSpace("spaces/ahmedabad-photo");
+  assert.equal(saved.displayName, "SHIPMENT PHOTOS");
+  assert.equal(api.storageData.mailpilotSelectedChatSpaceName, "spaces/ahmedabad-photo");
+  assert.equal(api.storageData.mailpilotSelectedChatSpaceDisplayName, "SHIPMENT PHOTOS");
+  assert.equal(api.storageData.shippicTargetSpaceName, "spaces/ahmedabad-photo");
+});
+
+test("rejects a group ID that is not in the authorized account's accessible group list", async () => {
+  const api = loadBackground(async () => ({ ok: true, json: async () => ({
+    spaces: [{ name: "spaces/allowed", displayName: "ALLOWED GROUP", spaceType: "SPACE" }]
+  }) }));
+  await assert.rejects(() => api.saveAccessibleChatSpace("spaces/not-accessible"), /not available to the currently authorized Google account/);
+  assert.equal(api.storageData.mailpilotSelectedChatSpaceName, undefined);
+});
+
+test("runs shipment image lookup only against the configured arbitrary group resource name", async () => {
+  const requests = [];
+  const selectedAttachment = {
+    name: "spaces/ahmedabad-photo/messages/waybill-1/attachments/photo-1",
+    contentType: "image/jpeg",
+    contentName: "shipment.jpg",
+    attachmentDataRef: { resourceName: "spaces/ahmedabad-photo/messages/waybill-1/attachments/photo-1" }
+  };
+  const api = loadBackground(async (input, options = {}) => {
+    const url = new URL(input);
+    requests.push({ url, options });
+    if (url.pathname === "/v1/spaces/-/messages:search") {
+      return { ok: true, json: async () => ({ results: [{
+        message: {
+          name: "spaces/ahmedabad-photo/messages/waybill-1",
+          createTime: "2026-11-10T01:00:00Z",
+          text: targetWaybill,
+          attachment: [selectedAttachment]
+        }
+      }] }) };
+    }
+    if (url.pathname === "/v1/spaces/ahmedabad-photo/messages") {
+      return { ok: true, json: async () => ({ messages: [] }) };
+    }
+    if (url.pathname.startsWith("/v1/media/")) {
+      return { ok: true, blob: async () => new Blob([new Uint8Array([3, 2, 1])], { type: "image/jpeg" }) };
+    }
+    throw new Error("Unexpected request: " + url.pathname);
+  }, {
+    mailpilotSelectedChatSpaceName: "spaces/ahmedabad-photo",
+    mailpilotSelectedChatSpaceDisplayName: "SHIPMENT PHOTOS"
+  });
+
+  const result = await api.lookupShipmentPhoto(targetWaybill);
+  const searchRequest = requests.find((request) => request.url.pathname === "/v1/spaces/-/messages:search");
+  assert.ok(searchRequest);
+  assert.match(JSON.parse(searchRequest.options.body).filter, /space\.name = "spaces\/ahmedabad-photo"/);
+  assert.equal(requests.some((request) => request.url.pathname === "/v1/spaces"), false);
+  assert.equal(result.waybill, targetWaybill);
+  assert.equal(result.imageDataUrl, "data:image/jpeg;base64,AwIB");
+  assert.match(result.message, /SHIPMENT PHOTOS/);
 });
