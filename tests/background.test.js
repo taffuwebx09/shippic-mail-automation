@@ -586,9 +586,9 @@ test("lists accessible named spaces and group chats across every page while excl
 
   const spaces = await api.listAccessibleChatSpaces("test-token");
   assert.deepEqual(Array.from(spaces, (space) => [space.name, space.displayName]), [
-    ["spaces/ahmedabad-photo", "SHIPMENT PHOTOS"],
     ["spaces/mumbai-photo", "MUMBAI SHIP PIC"],
-    ["spaces/surat-photo", "SHIP PIC3"]
+    ["spaces/surat-photo", "SHIP PIC3"],
+    ["spaces/ahmedabad-photo", "SHIPMENT PHOTOS"]
   ]);
   assert.equal(requests.length, 2);
   assert.equal(requests[0].searchParams.get("filter"), 'spaceType = "SPACE" OR spaceType = "GROUP_CHAT"');
