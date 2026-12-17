@@ -1,6 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { filterRowsByClients, getClientOptions, getValidWaybillsForClients } from "../src/clientFilter.js";
+import {
+  buildClientMailStatusStorageKey,
+  filterRowsByClients,
+  getClientOptions,
+  getValidWaybillsForClients,
+  mergeSentClientKeys,
+  readSentClientKeys
+} from "../src/clientFilter.js";
 
 const rows = [
   ["1001", "AMAZONCRETURNS"],
@@ -62,4 +69,35 @@ test("image queue contains only the selected clients after selection changes", (
     "195042672406740",
     "195042691422656"
   ]);
+});
+
+
+test("client mail status storage key is stable for the same workbook and changes for a new file", () => {
+  const workbook = {
+    fileName: "Client Report.xlsx",
+    fileSize: 12000,
+    fileLastModified: 1760000000000,
+    sheetName: "Sheet1",
+    rows: [["1001", "AJIO"], ["1002", "AMAZON"]]
+  };
+  assert.equal(buildClientMailStatusStorageKey(workbook), buildClientMailStatusStorageKey({ ...workbook, rows: [...workbook.rows] }));
+  assert.notEqual(buildClientMailStatusStorageKey(workbook), buildClientMailStatusStorageKey({ ...workbook, fileName: "Different.xlsx" }));
+  assert.notEqual(buildClientMailStatusStorageKey(workbook), buildClientMailStatusStorageKey({ ...workbook, rows: [...workbook.rows, ["1003", "AJIO"]] }));
+});
+
+test("sent client keys merge without duplicates", () => {
+  assert.deepEqual(
+    mergeSentClientKeys(["ajio", "amazon"], ["amazon", "kartrocket"]),
+    ["ajio", "amazon", "kartrocket"]
+  );
+});
+
+test("stored client mail status handles valid, corrupt and missing storage safely", () => {
+  const storage = {
+    getItem: (key) => key === "good" ? '["ajio","amazon"]' : key === "bad" ? "not-json" : null
+  };
+  assert.deepEqual(readSentClientKeys(storage, "good"), ["ajio", "amazon"]);
+  assert.deepEqual(readSentClientKeys(storage, "bad"), []);
+  assert.deepEqual(readSentClientKeys(storage, "missing"), []);
+  assert.deepEqual(readSentClientKeys(null, "good"), []);
 });
