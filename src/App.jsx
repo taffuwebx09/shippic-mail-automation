@@ -113,6 +113,12 @@ export default function App() {
   const [headerTextColor, setHeaderTextColor] = useState(() => window.localStorage.getItem(HEADER_TEXT_KEY) || DEFAULT_HEADER_TEXT);
   const [settingsSaved, setSettingsSaved] = useState(true);
   const [settingsNotice, setSettingsNotice] = useState("");
+  const [chatSpaces, setChatSpaces] = useState([]);
+  const [selectedChatSpaceName, setSelectedChatSpaceName] = useState("");
+  const [savedChatSpace, setSavedChatSpace] = useState(null);
+  const [chatSpacesLoading, setChatSpacesLoading] = useState(false);
+  const [chatSpaceSaving, setChatSpaceSaving] = useState(false);
+  const [chatSpaceNotice, setChatSpaceNotice] = useState("");
 
   const subjectFileRef = useRef(null);
   const bodyFileRef = useRef(null);
@@ -246,8 +252,8 @@ export default function App() {
       activeWaybillRef.current = waybill;
       currentDoneRef.current = false;
       setActiveWaybill(waybill);
-      setImageResults((previous) => previous.map((item) => item.waybill === waybill ? { ...item, status: "Searching", message: "Searching SHIP PIC3…" } : item));
-      setNotice({ kind: "info", text: "Searching SHIP PIC3 for Waybill " + waybill + " (" + (index + 1) + " of " + queue.length + ")." });
+      setImageResults((previous) => previous.map((item) => item.waybill === waybill ? { ...item, status: "Searching", message: "Searching selected Google Chat group…" } : item));
+      setNotice({ kind: "info", text: "Searching the selected photo group for Waybill " + waybill + " (" + (index + 1) + " of " + queue.length + ")." });
 
       clearTimeout(timeoutRef.current);
       timeoutRef.current = window.setTimeout(() => {
@@ -291,6 +297,38 @@ export default function App() {
       if (data.type === "EXTENSION_READY") {
         setConnected(true);
         setExtensionVersion(data.extensionVersion || "unknown");
+        return;
+      }
+      if (data.type === "CHAT_SPACES_LIST") {
+        const spaces = Array.isArray(data.spaces) ? data.spaces : [];
+        const saved = data.selectedSpace || null;
+        setChatSpaces(spaces);
+        setSavedChatSpace(saved);
+        setSelectedChatSpaceName(saved?.name || "");
+        setChatSpacesLoading(false);
+        setChatSpaceNotice(spaces.length
+          ? (saved?.name
+            ? 'Loaded ' + spaces.length + ' accessible groups. Current selection: ' + (saved.displayName || saved.name) + '.'
+            : 'Loaded ' + spaces.length + ' accessible groups. Select the shipment photo group for this center.')
+          : "No named Google Chat groups were found for this account.");
+        return;
+      }
+      if (data.type === "CHAT_SPACES_ERROR") {
+        setChatSpacesLoading(false);
+        setChatSpaceNotice(data.message || "Could not load Google Chat groups.");
+        return;
+      }
+      if (data.type === "CHAT_SPACE_SAVED") {
+        const saved = data.space || null;
+        setChatSpaceSaving(false);
+        setSavedChatSpace(saved);
+        setSelectedChatSpaceName(saved?.name || "");
+        setChatSpaceNotice('Saved "' + (saved?.displayName || "Google Chat group") + '" for this Chrome profile.');
+        return;
+      }
+      if (data.type === "CHAT_SPACE_SAVE_ERROR") {
+        setChatSpaceSaving(false);
+        setChatSpaceNotice(data.message || "Could not save the selected Google Chat group.");
         return;
       }
       if (data.type === "SEARCH_STARTED") return;
@@ -469,6 +507,35 @@ export default function App() {
         htmlBody: sendPayload.htmlBody,
         cc: sendPayload.cc || []
       }
+    }, window.location.origin);
+  };
+
+  const loadChatSpaces = () => {
+    if (!connected) {
+      setChatSpaceNotice("Connect or reload the MailPilot Chrome extension, then refresh this page.");
+      return;
+    }
+    setChatSpacesLoading(true);
+    setChatSpaceNotice("Loading groups accessible to the authorized Google account…");
+    window.postMessage({ source: "shippic-web", type: "LIST_CHAT_SPACES" }, window.location.origin);
+  };
+
+  const saveChatSpace = () => {
+    const selected = chatSpaces.find((space) => space.name === selectedChatSpaceName);
+    if (!selected) {
+      setChatSpaceNotice("Load the groups and select an available shipment photo group first.");
+      return;
+    }
+    if (!connected) {
+      setChatSpaceNotice("MailPilot extension is disconnected. Reload the extension and refresh this page.");
+      return;
+    }
+    setChatSpaceSaving(true);
+    setChatSpaceNotice("Verifying group access and saving this Chrome profile's selection…");
+    window.postMessage({
+      source: "shippic-web",
+      type: "SAVE_CHAT_SPACE",
+      spaceName: selected.name
     }, window.location.origin);
   };
 
@@ -728,11 +795,49 @@ export default function App() {
         <section className="light-panel settings-panel" id="mail-settings">
           <div className="light-panel-heading">
             <span className="panel-heading-icon"><SettingsIcon size={20}/></span>
-            <div><h2>Mail Settings</h2><small>Set defaults that automatically apply to every new Gmail draft</small></div>
+            <div><h2>Mail &amp; Chat Settings</h2><small>Choose the shipment photo source and set defaults for every email</small></div>
             <span className="panel-step">03</span>
           </div>
           <div className="light-panel-content settings-content">
             <div className="settings-grid">
+              <div className="settings-card settings-chat-space-card">
+                <div className="settings-card-title"><Users size={16}/><b>Google Chat Shipment Photo Group</b></div>
+                <p>Choose the group where this center posts shipment photos. MailPilot will search only the saved group; the selected group is stored in this Chrome profile.</p>
+                <div className="chat-space-controls">
+                  <button className="light-button" type="button" onClick={loadChatSpaces} disabled={!connected || chatSpacesLoading}>
+                    <RefreshCw size={14} className={chatSpacesLoading ? "spin-icon" : ""}/>
+                    {chatSpacesLoading ? "Loading Groups…" : "Load Accessible Groups"}
+                  </button>
+                  <select
+                    className="settings-select"
+                    value={selectedChatSpaceName}
+                    onChange={(event) => setSelectedChatSpaceName(event.target.value)}
+                    disabled={!chatSpaces.length || chatSpaceSaving}
+                    aria-label="Select Google Chat shipment photo group"
+                  >
+                    <option value="">Select this center's photo group…</option>
+                    {savedChatSpace?.name && !chatSpaces.some((space) => space.name === savedChatSpace.name) && (
+                      <option value={savedChatSpace.name}>{savedChatSpace.displayName || "Previously saved group"} — not currently accessible</option>
+                    )}
+                    {chatSpaces.map((space) => (
+                      <option key={space.name} value={space.name}>{space.displayName}{space.spaceType ? " · " + space.spaceType.replace("_", " ") : ""}</option>
+                    ))}
+                  </select>
+                  <button
+                    className="light-button light-button-primary"
+                    type="button"
+                    onClick={saveChatSpace}
+                    disabled={!connected || !selectedChatSpaceName || chatSpaceSaving || !chatSpaces.some((space) => space.name === selectedChatSpaceName)}
+                  >
+                    {chatSpaceSaving ? <><RefreshCw size={14} className="spin-icon"/> Saving…</> : <><Save size={14}/> Save Photo Group</>}
+                  </button>
+                </div>
+                {savedChatSpace?.name && <div className="settings-count">Saved group: {savedChatSpace.displayName || savedChatSpace.name}{savedChatSpace.unavailable ? " · access needs refresh" : ""}</div>}
+                {!connected && <small className="settings-hint">MailPilot extension is not connected. Load/reload the extension and refresh this page.</small>}
+                {chatSpaceNotice && <div className="chat-space-notice" role="status">{chatSpaceNotice}</div>}
+                <small className="settings-hint">Each center can use a different group name. Surat can keep SHIP PIC3; other centers can select their own group name.</small>
+              </div>
+
               <div className="settings-card settings-signature-card">
                 <div className="settings-card-title"><Mail size={16}/><b>Default Email Signature</b></div>
                 <p>Paste your complete formatted signature here. It will be added to every generated email after the shipment table and photos.</p>
