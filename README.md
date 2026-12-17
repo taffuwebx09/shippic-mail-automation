@@ -5,7 +5,7 @@ React + Vite website and companion Chrome extension for shipment photo lookup in
 ## Goal workflow
 
 1. Enter a waybill number.
-2. The extension opens or activates the configured SHIP PIC3 group.
+2. In MailPilot Settings, the center selects its shipment-photo Google Chat group (existing SHIP PIC3 selection is preserved).
 3. It searches the exact waybill.
 4. It tries to locate the related shipment photo and display it on the website.
 
@@ -25,7 +25,7 @@ Framework preset: Vite. Build command: `npm run build`. Output directory: `dist`
 
 ## Roadmap
 
-- Verify matching behavior with the actual SHIP PIC3 DOM.
+- Verify matching behavior with the selected center-specific Google Chat group.
 - Reliably associate separate adjacent image messages to waybill messages.
 - Add Excel shipment details, email body, embedded photo, and signature.
 
@@ -40,7 +40,7 @@ Enable the Google Chat API and, for Drive-backed attachments, the Google Drive A
 
 ## Fast lookup behavior
 
-After the first successful lookup, the extension caches the SHIP PIC3 space resource name locally. Searches reuse the cached space to avoid re-listing all spaces. Google Chat's full search result is reused without an extra message-get request, and following messages are fetched in small pages (25) so nearby photo attachments can be found quickly. Actual response time depends on Google, office network latency, and image size.
+The extension stores the selected Google Chat Space resource name and display name in Chrome local extension storage for the current Chrome profile. Every center can select a differently named group in Settings; searches use the unique resource name rather than the visible label. Existing SHIP PIC3 cached selections are migrated automatically. Google Chat's full search result is reused without an extra message-get request, and following messages are fetched in small pages (25) so nearby photo attachments can be found quickly. Actual response time depends on Google, office network latency, and image size.
 
 ## Shipment photo preview
 
@@ -72,7 +72,7 @@ Stable OAuth client ID: `205073918531-q89oesogvuid7v03gq7s5jumcs6cra0i.apps.goog
 The dashboard currently supports:
 1. Subject and email body format entry or TXT/HTML upload, saved in the current browser.
 2. Excel/CSV upload and Waybill column selection. The first worksheet is read; client/email columns are previewed when detected, but no client grouping is performed.
-3. Sequential Waybill image retrieval from SHIP PIC3 through the companion extension, with up to two photos and per-Waybill results.
+3. Sequential Waybill image retrieval from the center-selected Google Chat group through the companion extension, with up to two photos and per-Waybill results.
 
 Client-wise grouping, email generation, and email sending are intentionally deferred to a later phase. Email formats are stored locally in the browser for now. Excel data is parsed in the browser and is not uploaded to a server.
 
@@ -109,7 +109,7 @@ The dashboard now uses a light, blue-accented workspace layout:
 - Client Data Workbook stays in the right panel with row search and a 10-column data grid.
 - Shipment column mapping is available in a collapsible section.
 - WPS-style email preview is placed below the two main panels and supports Full Email, Table Only, and Images Only views.
-- Image-fetch status and counts are displayed in a bottom action dock. The existing sequential SHIP PIC3 lookup flow is still used.
+- Image-fetch status and counts are displayed in a bottom action dock. The sequential selected-group lookup flow is still used.
 - Client-wise filtering and email sending are not activated in this phase; Generate Email is visibly disabled until those features are implemented.
 
 
