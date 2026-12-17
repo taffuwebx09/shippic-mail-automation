@@ -1,6 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as XLSX from "xlsx";
-import { getClientOptions, filterRowsByClients, getValidWaybillsForClients } from "./clientFilter.js";
+import {
+  buildClientMailStatusStorageKey,
+  getClientOptions,
+  filterRowsByClients,
+  getValidWaybillsForClients,
+  mergeSentClientKeys,
+  readSentClientKeys
+} from "./clientFilter.js";
 import { normalizeSignatureHtml } from "./signatureHtml.js";
 import { buildDraftSubject, resolveSubjectClientName } from "./subjectTemplate.js";
 import {
@@ -89,6 +96,7 @@ export default function App() {
   const [completedCount, setCompletedCount] = useState(0);
   const [workbookSearch, setWorkbookSearch] = useState("");
   const [selectedClientKeys, setSelectedClientKeys] = useState([]);
+  const [sentClientKeys, setSentClientKeys] = useState([]);
   const [previewMode, setPreviewMode] = useState("full");
   const [emailSending, setEmailSending] = useState(false);
   const [sendModalOpen, setSendModalOpen] = useState(false);
@@ -119,12 +127,14 @@ export default function App() {
   const currentDoneRef = useRef(false);
   const timeoutRef = useRef(null);
   const startQueueItemRef = useRef(null);
+  const sendPayloadRef = useRef(null);
 
   const clientOptions = useMemo(
     () => getClientOptions(workbook?.rows || [], workbook?.clientIndex ?? -1),
     [workbook]
   );
   const selectedClientKeySet = useMemo(() => new Set(selectedClientKeys), [selectedClientKeys]);
+  const sentClientKeySet = useMemo(() => new Set(sentClientKeys), [sentClientKeys]);
   const allClientsSelected = clientOptions.length === 0 ||
     clientOptions.every((client) => selectedClientKeySet.has(client.key));
   const clientFilterLabel = clientOptions.length === 0
@@ -296,6 +306,17 @@ export default function App() {
         setSendPayload(null);
         setSendRecipientText("");
         setSendModalError("");
+        const completedSend = sendPayloadRef.current;
+        sendPayloadRef.current = null;
+        if (completedSend?.statusStorageKey && completedSend.clientKeys?.length) {
+          setSentClientKeys((current) => {
+            const next = mergeSentClientKeys(current, completedSend.clientKeys);
+            try {
+              window.localStorage.setItem(completedSend.statusStorageKey, JSON.stringify(next));
+            } catch {}
+            return next;
+          });
+        }
         const recipients = Array.isArray(data.email?.toRecipients) ? data.email.toRecipients : [];
         const ccCount = Array.isArray(data.email?.ccRecipients) ? data.email.ccRecipients.length : 0;
         setNotice({
@@ -345,6 +366,7 @@ export default function App() {
     if (emailSending) return;
     setSendModalOpen(false);
     setSendPayload(null);
+    sendPayloadRef.current = null;
     setSendModalError("");
     setSendModalFeedback("");
   };
@@ -397,7 +419,14 @@ export default function App() {
       /<(?:html|body|p|div|br|table|span|strong|b|h[1-6])(?:\s|>|\/)/i.test(bodyTemplate);
     const htmlBody = renderEmailBodyHtml(bodyTemplate, shipmentTableHtml, isHtml, shipmentImagesHtml, defaultSignature);
 
-    setSendPayload({ htmlBody, cc: ccResult.recipients });
+    const nextSendPayload = {
+      htmlBody,
+      cc: ccResult.recipients,
+      clientKeys: [...selectedClientKeys],
+      statusStorageKey: buildClientMailStatusStorageKey(workbook)
+    };
+    setSendPayload(nextSendPayload);
+    sendPayloadRef.current = nextSendPayload;
     setSendRecipientText("");
     setSendSubject(subject);
     setSendCopyClientName(selectedClientNames[0] || "");
@@ -598,7 +627,18 @@ export default function App() {
       const waybillColumn = detectedMapping.waybill;
       const clientColumn = detectColumn(headers, ["client", "clientname", "customer", "customername"]);
       const emailColumn = detectColumn(headers, ["email", "emailid", "clientemail", "customermail", "recipientemail"]);
-      setWorkbook({ fileName: file.name, fileSize: file.size, sheetName, headers, rows, clientIndex: clientColumn, emailIndex: emailColumn });
+      const nextWorkbook = {
+        fileName: file.name,
+        fileSize: file.size,
+        fileLastModified: file.lastModified || 0,
+        sheetName,
+        headers,
+        rows,
+        clientIndex: clientColumn,
+        emailIndex: emailColumn
+      };
+      setWorkbook(nextWorkbook);
+      setSentClientKeys(readSentClientKeys(window.localStorage, buildClientMailStatusStorageKey(nextWorkbook)));
       const detectedClients = getClientOptions(rows, clientColumn);
       setSelectedClientKeys(detectedClients.map((client) => client.key));
       const effectiveMapping = { ...detectedMapping, waybill: waybillColumn >= 0 ? waybillColumn : 0 };
@@ -609,6 +649,7 @@ export default function App() {
       setNotice({ kind: "success", text: "Excel loaded: " + rows.length + " data rows found. Confirm the Waybill column, then start image processing." });
     } catch (error) {
       setWorkbook(null);
+      setSentClientKeys([]);
       setSelectedClientKeys([]);
       setSelectedWaybillColumn("");
       setFieldMapping({});
@@ -855,12 +896,16 @@ export default function App() {
                             )}
                           />
                           <span>{client.name}</span>
-                          <small>{client.count}</small>
+                          <small
+                            className={sentClientKeySet.has(client.key) ? "client-mail-count sent" : "client-mail-count pending"}
+                            title={sentClientKeySet.has(client.key) ? "Email sent successfully" : "Email pending"}
+                            aria-label={sentClientKeySet.has(client.key) ? "Email sent successfully" : "Email pending"}
+                          >{client.count}</small>
                         </label>)}
                       </div>
                       <div className="client-filter-menu-footer">
                         <span>{selectedClientKeys.length} of {clientOptions.length} clients selected</span>
-                        <small>Changing selection clears previous image results.</small>
+                        <small><i className="client-mail-legend sent"/> Email sent <i className="client-mail-legend pending"/> Email pending · Changing selection clears previous image results.</small>
                       </div>
                     </div>
                   </details>}
@@ -1134,6 +1179,10 @@ export default function App() {
       {!connected && <div className="light-extension-note"><Puzzle size={17}/><span><b>Chrome Extension required.</b> Load the stable MailPilot extension in Chrome and refresh this dashboard to enable Google Chat image fetching.</span><a href="https://github.com/taffuwebx09/shippic-mail-automation/tree/main/extension" target="_blank" rel="noreferrer">Extension source <ExternalLink size={13}/></a></div>}
     </main>
     )}
-    <footer className="light-dashboard-footer"><span>MailPilot</span><span>Configure → Upload Workbook → Fetch Images → Preview</span></footer>
+    <footer className="light-dashboard-footer">
+      <span>MailPilot <small>© {new Date().getFullYear()}</small></span>
+      <span>Configure → Upload Workbook → Fetch Images → Preview</span>
+      <strong>Designed &amp; Developed by Tafajjul Ansari</strong>
+    </footer>
   </div>;
 }
