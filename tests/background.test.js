@@ -209,7 +209,10 @@ test("space lookup uses a cached SHIP PIC3 resource without another API request"
   const context = {
     chrome: {
       runtime: { onMessage: { addListener() {} }, lastError: null },
-      storage: { local: { get: (_keys, callback) => callback({ shippicTargetSpaceName: "spaces/cached-space" }) } }
+      storage: { local: {
+        get: (_keys, callback) => callback({ shippicTargetSpaceName: "spaces/cached-space" }),
+        set: (_values, callback) => callback?.()
+      } }
     },
     URL,
     fetch: async () => { calls++; throw new Error("Should not call API when cache exists"); },
